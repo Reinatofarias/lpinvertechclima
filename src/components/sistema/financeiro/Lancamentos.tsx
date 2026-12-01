@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckCircle2, Circle, Pencil, Search } from "lucide-react";
+import { CheckCircle2, Circle, Pencil, Search, SlidersHorizontal } from "lucide-react";
 import { nomeCentro, type Lancamento } from "@/lib/sistema/tipos";
 import { ATALHOS, dataBR, dinheiro, periodoAtalho, totais, type Atalho } from "@/lib/sistema/formato";
 import { Carregando, SeletorCentro, Vazio, api, paramsCentro, useLancamentos, type Cadastros } from "./comum";
 import FormLancamento from "./FormLancamento";
+import { ItemLancamento } from "./Lancar";
 
 export default function Lancamentos({
   cadastros,
@@ -26,6 +27,7 @@ export default function Lancamentos({
   const [busca, setBusca] = useState("");
   const [buscaAplicada, setBuscaAplicada] = useState("");
   const [editar, setEditar] = useState<Lancamento | null>(null);
+  const [verFiltros, setVerFiltros] = useState(false);
 
   const params = useMemo(() => {
     const p: Record<string, string> = { de: periodo.de, ate: periodo.ate, ...paramsCentro(centro), v: String(versao) };
@@ -83,6 +85,14 @@ export default function Lancamentos({
               </label>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setVerFiltros(!verFiltros)}
+            className={`btn-secundario md:hidden ${verFiltros ? "border-[#2B7DE9] text-[#0C2D6B]" : ""}`}
+          >
+            <SlidersHorizontal size={16} /> Filtros
+          </button>
+          <div className={verFiltros ? "contents" : "hidden md:contents"}>
           <label>
             <span className="rotulo">Tipo</span>
             <select className="campo w-44" value={tipo} onChange={(e) => setTipo(e.target.value)}>
@@ -141,8 +151,11 @@ export default function Lancamentos({
               />
             </div>
           </form>
+          </div>
         </div>
-        <SeletorCentro valor={centro} onChange={setCentro} pessoas={cadastros.pessoas} incluirPessoalTodos />
+        <div className="-mx-1 overflow-x-auto px-1">
+          <SeletorCentro valor={centro} onChange={setCentro} pessoas={cadastros.pessoas} incluirPessoalTodos />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm">
@@ -160,7 +173,13 @@ export default function Lancamentos({
         ) : dados.length === 0 ? (
           <Vazio texto="Nenhum lançamento com esses filtros." />
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <ul className="divide-y divide-slate-100 md:hidden">
+            {dados.map((l) => (
+              <ItemLancamento key={l.id} l={l} onClick={() => setEditar(l)} />
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
                 <tr>
@@ -224,6 +243,7 @@ export default function Lancamentos({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

@@ -15,6 +15,7 @@ const outfit = Outfit({
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: "#0A1628",
 };
 
@@ -22,6 +23,10 @@ export const metadata: Metadata = {
   title: "Sistema Invertech Palmas",
   description: "Sistema interno da Invertech Palmas.",
   robots: { index: false, follow: false },
+  // Instalável no celular (Adicionar à tela inicial)
+  manifest: "/pwa/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "Invertech", statusBarStyle: "black-translucent" },
+  icons: { apple: "/pwa/apple-icone.png" },
 };
 
 export default function SistemaRootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
