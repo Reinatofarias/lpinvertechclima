@@ -92,7 +92,7 @@ async function criarEstrutura(db: Sql) {
 
   const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from fin_pessoas`;
   if (n === 0) {
-    await db`insert into fin_pessoas (nome) values ('Helba'), ('Eduardo') on conflict do nothing`;
+    await db`insert into fin_pessoas (nome) values ('Rheuba'), ('Eduardo') on conflict do nothing`;
   }
   const [{ c }] = await db<{ c: number }[]>`select count(*)::int as c from fin_categorias`;
   if (c === 0) {
