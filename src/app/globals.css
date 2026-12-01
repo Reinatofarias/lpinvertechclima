@@ -122,3 +122,31 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .bf-marquee { animation: none; }
 }
+
+/* ============================================
+   Sistema interno (/login, /sistema)
+   ============================================ */
+
+@layer components {
+  .campo {
+    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-50;
+  }
+  .rotulo {
+    @apply block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1;
+  }
+  .btn {
+    @apply inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed;
+  }
+  .btn-primario {
+    @apply inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed bg-[#2B7DE9] text-white hover:bg-[#1f6bd0] shadow-sm;
+  }
+  .btn-secundario {
+    @apply inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed border border-slate-300 bg-white text-slate-700 hover:bg-slate-50;
+  }
+  .btn-perigo {
+    @apply inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:opacity-60 disabled:cursor-not-allowed bg-red-600 text-white hover:bg-red-700;
+  }
+  .cartao {
+    @apply min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm;
+  }
+}
