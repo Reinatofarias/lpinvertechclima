@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Logo from "@/components/ui/Logo";
 import LoginForm from "@/components/sistema/LoginForm";
 import { senhaConfigurada } from "@/lib/sistema/auth";
+import InstalarApp from "@/components/sistema/InstalarApp";
 
 export const metadata: Metadata = { title: "Entrar · Sistema Invertech Palmas" };
 export const dynamic = "force-dynamic";
@@ -24,6 +25,9 @@ export default function LoginPage() {
               projeto da Vercel e faça um novo deploy.
             </p>
           )}
+        </div>
+        <div className="mt-5">
+          <InstalarApp variante="login" />
         </div>
         <p className="text-center text-xs text-white/50 mt-6">Invertech Clima · Palmas-TO</p>
       </div>

@@ -4,9 +4,15 @@ import { useState } from "react";
 import { Check, Pencil, Plus } from "lucide-react";
 import type { Tipo } from "@/lib/sistema/tipos";
 import { api, type Cadastros } from "./comum";
+import InstalarApp from "../InstalarApp";
 
 export default function Configuracoes({ cadastros, onAlterado }: { cadastros: Cadastros; onAlterado: () => void }) {
   return (
+    <div className="space-y-6">
+    <div className="max-w-xl">
+      <h3 className="mb-2 font-outfit font-semibold text-slate-900">Aplicativo no celular</h3>
+      <InstalarApp variante="cartao" />
+    </div>
     <div className="grid gap-6 lg:grid-cols-3">
       <Lista
         titulo="Pessoas"
@@ -29,6 +35,7 @@ export default function Configuracoes({ cadastros, onAlterado }: { cadastros: Ca
         itens={cadastros.categorias.filter((c) => c.tipo === "receita")}
         onAlterado={onAlterado}
       />
+    </div>
     </div>
   );
 }

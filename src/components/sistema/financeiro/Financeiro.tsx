@@ -9,6 +9,7 @@ import Relatorios from "./Relatorios";
 import Configuracoes from "./Configuracoes";
 import FormLancamento from "./FormLancamento";
 import Lancar from "./Lancar";
+import InstalarApp from "../InstalarApp";
 
 type Aba = "visao" | "lancar" | "lancamentos" | "relatorios" | "config";
 const ABAS: Array<{ id: Aba; nome: string; icone: typeof BarChart3 }> = [
@@ -117,6 +118,7 @@ export default function Financeiro() {
         <Carregando />
       ) : (
         <>
+          {aba === "visao" && <InstalarApp />}
           {aba === "visao" && <VisaoGeral cadastros={cadastros} versao={versao} onAlterado={salvo} />}
           {aba === "lancar" && (
             <Lancar cadastros={cadastros} versao={versao} onAlterado={salvo} onVerMes={() => irPara("lancamentos")} />
