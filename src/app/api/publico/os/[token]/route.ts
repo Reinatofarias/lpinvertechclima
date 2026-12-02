@@ -1,0 +1,62 @@
+import { NextResponse } from "next/server";
+import { banco } from "@/lib/sistema/db";
+import { assinarRecibo, carregarOrdem, paraPublica } from "@/lib/sistema/ordensServidor";
+
+// Link público do cliente: /os/:token
+// Sem login. O token tem 24 caracteres aleatórios; só mostra aquele serviço.
+
+type Ctx = { params: Promise<{ token: string }> };
+const tokenValido = (t: string) => /^[A-Za-z0-9_-]{20,40}$/.test(t);
+
+export async function GET(_r: Request, ctx: Ctx) {
+  const { token } = await ctx.params;
+  if (!tokenValido(token)) return NextResponse.json({ erro: "Link inválido." }, { status: 404 });
+  try {
+    const db = await banco();
+    const o = await carregarOrdem(db, { token });
+    if (!o || o.status === "cancelado") return NextResponse.json({ erro: "Link inválido ou expirado." }, { status: 404 });
+    return NextResponse.json({ ordem: paraPublica(o) }, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    console.error("[os publica]", e);
+    return NextResponse.json({ erro: "Não foi possível abrir agora. Tente de novo." }, { status: 500 });
+  }
+}
+
+// POST { acao: "aprovar", nome } | { acao: "assinar", nome, assinatura }
+export async function POST(request: Request, ctx: Ctx) {
+  const { token } = await ctx.params;
+  if (!tokenValido(token)) return NextResponse.json({ erro: "Link inválido." }, { status: 404 });
+  let b: Record<string, unknown> = {};
+  try {
+    const raw = await request.text();
+    if (raw.length > 450_000) return NextResponse.json({ erro: "Assinatura grande demais." }, { status: 413 });
+    b = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ erro: "Pedido inválido." }, { status: 400 });
+  }
+  const nome = typeof b.nome === "string" ? b.nome.trim().slice(0, 120) : "";
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+  try {
+    const db = await banco();
+    const [o] = await db<{ id: number; status: string }[]>`select id, status from ordens where token_publico = ${token}`;
+    if (!o || o.status === "cancelado") return NextResponse.json({ erro: "Link inválido ou expirado." }, { status: 404 });
+
+    if (b.acao === "aprovar") {
+      if (nome.length < 2) return NextResponse.json({ erro: "Escreva o seu nome." }, { status: 400 });
+      if (o.status !== "orcamento") return NextResponse.json({ ok: true }); // já aprovado
+      await db`update ordens set status = case when agendado_para is null then 'aprovado' else 'agendado' end,
+        aprovado_em = now(), aprovado_por_nome = ${nome}, atualizado_em = now()
+        where id = ${o.id} and status = 'orcamento'`;
+      return NextResponse.json({ ok: true });
+    }
+    if (b.acao === "assinar") {
+      const msg = await assinarRecibo(db, o.id, nome, b.assinatura, ip);
+      if (msg) return NextResponse.json({ erro: msg }, { status: 400 });
+      return NextResponse.json({ ok: true });
+    }
+    return NextResponse.json({ erro: "Ação inválida." }, { status: 400 });
+  } catch (e) {
+    console.error("[os publica]", e);
+    return NextResponse.json({ erro: "Não foi possível salvar agora. Tente de novo." }, { status: 500 });
+  }
+}

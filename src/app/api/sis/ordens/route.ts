@@ -1,0 +1,60 @@
+import { NextResponse } from "next/server";
+import { banco } from "@/lib/sistema/db";
+import { erroBanco, exigirSessao } from "@/lib/sistema/api";
+import { listarOrdens, novoToken, validarOrdem } from "@/lib/sistema/ordensServidor";
+
+// GET /api/sis/ordens?status=&de=ISO&ate=ISO&tecnico=&cliente=&semData=1
+export async function GET(request: Request) {
+  const negado = await exigirSessao();
+  if (negado) return negado;
+  const q = new URL(request.url).searchParams;
+  const iso = (x: string | null) => (x && !isNaN(new Date(x).getTime()) ? new Date(x).toISOString() : null);
+  const status = q.get("status");
+  const validos = ["abertas", "orcamento", "aprovado", "agendado", "em_andamento", "concluido", "cancelado"];
+  try {
+    const db = await banco();
+    const ordens = await listarOrdens(db, {
+      status: status && validos.includes(status) ? status : null,
+      de: iso(q.get("de")),
+      ate: iso(q.get("ate")),
+      tecnico: Number(q.get("tecnico")) || null,
+      cliente: Number(q.get("cliente")) || null,
+      semData: q.get("semData") === "1",
+    });
+    return NextResponse.json({ ordens });
+  } catch (e) {
+    return erroBanco(e);
+  }
+}
+
+// POST /api/sis/ordens → novo orçamento / OS
+export async function POST(request: Request) {
+  const negado = await exigirSessao();
+  if (negado) return negado;
+  let b: Record<string, unknown> = {};
+  try {
+    b = await request.json();
+  } catch {}
+  const r = validarOrdem(b);
+  if (!r.ok) return NextResponse.json({ erro: r.erro }, { status: 400 });
+  const v = r.v;
+  // "Já aprovado": entra como aprovado, ou agendado se tiver data
+  const aprovado = b.aprovado === true;
+  const status = aprovado ? (v.agendado_para ? "agendado" : "aprovado") : "orcamento";
+  const criadoPor = Number(b.criado_por_id) || null;
+  try {
+    const db = await banco();
+    const [row] = await db<{ id: number; token_publico: string }[]>`
+      insert into ordens (cliente_id, tipo_servico, descricao, status, agendado_para, tecnico_id, equipamento_ids, itens,
+        desconto, valor_total, validade_dias, garantia_dias, checklist, observacao_cliente, contrato_id, token_publico,
+        aprovado_em, criado_por_id)
+      values (${v.cliente_id}, ${v.tipo_servico}, ${v.descricao}, ${status}, ${v.agendado_para}, ${v.tecnico_id},
+        ${v.equipamento_ids}, ${db.json(v.itens as never)}, ${v.desconto}, ${v.valor_total}, ${v.validade_dias},
+        ${v.garantia_dias}, ${db.json(v.checklist as never)}, ${v.observacao_cliente}, ${v.contrato_id}, ${novoToken()},
+        ${aprovado ? db`now()` : null}, ${criadoPor})
+      returning id, token_publico`;
+    return NextResponse.json({ ok: true, id: row.id, token: row.token_publico });
+  } catch (e) {
+    return erroBanco(e);
+  }
+}
