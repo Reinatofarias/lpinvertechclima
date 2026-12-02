@@ -16,14 +16,16 @@ export default function Lancar({
   versao,
   onAlterado,
   onVerMes,
+  tipoInicial,
 }: {
   cadastros: Cadastros;
   versao: number;
   onAlterado: () => void;
   onVerMes: () => void;
+  tipoInicial?: "receita" | "despesa";
 }) {
   const pessoas = cadastros.pessoas.filter((p) => p.ativo);
-  const [tipo, setTipo] = useState<"despesa" | "receita">("despesa");
+  const [tipo, setTipo] = useState<"despesa" | "receita">(tipoInicial ?? "despesa");
   const [valor, setValor] = useState("");
   const [categoria, setCategoria] = useState<number | null>(null);
   const [deQuem, setDeQuem] = useState<string>("empresa"); // "empresa" ou id da pessoa

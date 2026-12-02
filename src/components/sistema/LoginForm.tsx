@@ -26,7 +26,7 @@ export default function LoginForm() {
         setCarregando(false);
         return;
       }
-      window.location.href = "/sistema/financeiro";
+      window.location.href = "/sistema";
     } catch {
       setErro("Sem conexão. Tente de novo.");
       setCarregando(false);

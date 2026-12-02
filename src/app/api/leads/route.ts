@@ -1,0 +1,65 @@
+import { NextResponse } from "next/server";
+import { banco } from "@/lib/sistema/db";
+import { origemDoLead, soDigitos } from "@/lib/sistema/clientes";
+
+// Recebe uma CÓPIA do lead do pop-up do site (o Make e o WhatsApp continuam iguais).
+// Público, sem login: só cria/atualiza o lead e nunca devolve dados.
+
+const txt = (x: unknown, max = 200) => {
+  const s = typeof x === "string" ? x.trim().slice(0, max) : "";
+  return s || null;
+};
+
+export async function POST(request: Request) {
+  let b: Record<string, unknown> = {};
+  try {
+    const raw = await request.text();
+    if (raw.length > 8000) return NextResponse.json({ ok: false }, { status: 413 });
+    b = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
+  const nome = txt(b.nome, 120);
+  const telefone = txt(b.telefone, 30);
+  const digitos = soDigitos(telefone ?? "");
+  if (!nome || digitos.length < 10) return NextResponse.json({ ok: false }, { status: 400 });
+
+  const utm = {
+    utm_source: txt(b.utm_source),
+    utm_medium: txt(b.utm_medium),
+    utm_campaign: txt(b.utm_campaign),
+    utm_term: txt(b.utm_term),
+    utm_content: txt(b.utm_content),
+    gclid: txt(b.gclid) ?? txt(b.gbraid) ?? txt(b.wbraid),
+  };
+  const origem = origemDoLead(utm);
+  const pagina = txt(b.nome_pagina, 80);
+
+  try {
+    const db = await banco();
+    // ignora envios repetidos do mesmo telefone em 2 minutos (clique duplo)
+    const repetido = await db`
+      select 1 from leads_site where telefone = ${digitos} and criado_em > now() - interval '2 minutes' limit 1`;
+    if (repetido.length) return NextResponse.json({ ok: true });
+
+    let [cliente] = await db<{ id: number }[]>`
+      select id from clientes where telefone_digitos = ${digitos} order by id limit 1`;
+    if (!cliente) {
+      [cliente] = await db<{ id: number }[]>`
+        insert into clientes (nome, telefone, telefone_digitos, status, origem, origem_detalhe)
+        values (${nome}, ${telefone}, ${digitos}, 'lead', ${origem},
+          ${db.json({ ...utm, pagina, pagina_url: txt(b.pagina_origem, 300), campanha: txt(b.campanha) })})
+        returning id`;
+    }
+    await db`
+      insert into leads_site (cliente_id, nome, telefone, pagina, origem, campanha,
+        utm_source, utm_medium, utm_campaign, utm_term, utm_content, gclid, dados)
+      values (${cliente.id}, ${nome}, ${digitos}, ${pagina}, ${origem}, ${txt(b.campanha)},
+        ${utm.utm_source}, ${utm.utm_medium}, ${utm.utm_campaign}, ${utm.utm_term}, ${utm.utm_content}, ${utm.gclid},
+        ${db.json({ local: txt(b.origem), url: txt(b.pagina_origem, 300) })})`;
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    console.error("[leads]", e);
+    return NextResponse.json({ ok: false }, { status: 500 });
+  }
+}

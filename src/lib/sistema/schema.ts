@@ -1,0 +1,205 @@
+import "server-only";
+import type postgres from "postgres";
+
+// ============================================
+// Estrutura do sistema de serviços (clientes, OS, PMOC, estoque…)
+// Tudo com "if not exists": pode rodar em todo início de instância.
+// ============================================
+
+type Sql = ReturnType<typeof postgres>;
+
+export async function criarEstruturaServicos(db: Sql) {
+  // Equipe: as pessoas do financeiro também são a equipe (técnicos, comissão)
+  await db`alter table fin_pessoas add column if not exists tecnico boolean not null default true`;
+  await db`alter table fin_pessoas add column if not exists comissao_pct numeric(5,2) not null default 0`;
+  await db`alter table fin_pessoas add column if not exists telefone text`;
+
+  // Configurações gerais (link de avaliação do Google, textos das mensagens…)
+  await db`
+    create table if not exists sis_config (
+      chave text primary key,
+      valor text not null
+    )`;
+
+  // Clientes e leads (lead = cliente que ainda não fechou serviço)
+  await db`
+    create table if not exists clientes (
+      id serial primary key,
+      nome text not null,
+      telefone text,
+      telefone_digitos text,
+      email text,
+      documento text,
+      tipo text not null default 'pf' check (tipo in ('pf','pj')),
+      endereco text,
+      bairro text,
+      cidade text default 'Palmas',
+      referencia text,
+      observacao text,
+      status text not null default 'cliente' check (status in ('lead','cliente','perdido')),
+      origem text,
+      origem_detalhe jsonb,
+      criado_em timestamptz not null default now(),
+      atualizado_em timestamptz not null default now()
+    )`;
+  await db`create index if not exists clientes_tel_idx on clientes (telefone_digitos)`;
+  await db`create index if not exists clientes_status_idx on clientes (status, criado_em desc)`;
+
+  // Contatos que chegaram pelo site (cada envio do pop-up)
+  await db`
+    create table if not exists leads_site (
+      id serial primary key,
+      cliente_id integer references clientes(id) on delete set null,
+      nome text,
+      telefone text,
+      pagina text,
+      origem text,
+      campanha text,
+      utm_source text,
+      utm_medium text,
+      utm_campaign text,
+      utm_term text,
+      utm_content text,
+      gclid text,
+      dados jsonb,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`create index if not exists leads_site_data_idx on leads_site (criado_em desc)`;
+
+  // Equipamentos de cada cliente
+  await db`
+    create table if not exists equipamentos (
+      id serial primary key,
+      cliente_id integer not null references clientes(id) on delete cascade,
+      tipo text not null default 'Split',
+      marca text,
+      modelo text,
+      btus integer,
+      local text,
+      numero_serie text,
+      instalado_em date,
+      ultima_manutencao date,
+      intervalo_meses integer not null default 6,
+      lembrete_enviado_em date,
+      observacao text,
+      ativo boolean not null default true,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`create index if not exists equip_cliente_idx on equipamentos (cliente_id)`;
+
+  // Contratos de PMOC / manutenção programada
+  await db`
+    create table if not exists contratos (
+      id serial primary key,
+      cliente_id integer not null references clientes(id) on delete cascade,
+      nome text not null,
+      valor_mensal numeric(14,2) not null default 0,
+      dia_vencimento integer not null default 10 check (dia_vencimento between 1 and 28),
+      inicio date not null,
+      fim date,
+      periodicidade_meses integer not null default 1,
+      proxima_visita date,
+      responsavel_tecnico text,
+      observacao text,
+      ativo boolean not null default true,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`
+    create table if not exists contrato_cobrancas (
+      contrato_id integer not null references contratos(id) on delete cascade,
+      mes text not null,
+      lancamento_id integer references fin_lancamentos(id) on delete set null,
+      primary key (contrato_id, mes)
+    )`;
+
+  // Estoque
+  await db`
+    create table if not exists estoque_itens (
+      id serial primary key,
+      nome text not null,
+      unidade text not null default 'un',
+      quantidade numeric(14,3) not null default 0,
+      minimo numeric(14,3) not null default 0,
+      custo_unit numeric(14,2) not null default 0,
+      preco_venda numeric(14,2) not null default 0,
+      ativo boolean not null default true,
+      criado_em timestamptz not null default now()
+    )`;
+
+  // Orçamentos e ordens de serviço (mesmo registro, muda o status)
+  await db`
+    create table if not exists ordens (
+      id serial primary key,
+      cliente_id integer not null references clientes(id),
+      tipo_servico text not null,
+      descricao text,
+      status text not null default 'orcamento'
+        check (status in ('orcamento','aprovado','agendado','em_andamento','concluido','cancelado')),
+      agendado_para timestamptz,
+      tecnico_id integer references fin_pessoas(id),
+      equipamento_ids integer[] not null default '{}',
+      itens jsonb not null default '[]',
+      desconto numeric(14,2) not null default 0,
+      valor_total numeric(14,2) not null default 0,
+      forma_pagamento text,
+      validade_dias integer not null default 7,
+      garantia_dias integer not null default 90,
+      garantia_ate date,
+      checklist jsonb not null default '[]',
+      observacao_cliente text,
+      observacao_tecnico text,
+      concluido_em timestamptz,
+      lancamento_id integer references fin_lancamentos(id) on delete set null,
+      pago boolean not null default false,
+      contrato_id integer references contratos(id) on delete set null,
+      comissao_pct numeric(5,2) not null default 0,
+      comissao_valor numeric(14,2) not null default 0,
+      avaliacao_pedida_em timestamptz,
+      -- link público para o cliente (orçamento e recibo)
+      token_publico text unique,
+      aprovado_em timestamptz,
+      aprovado_por_nome text,
+      pago_em timestamptz,
+      recibo_assinado_em timestamptz,
+      recibo_assinatura text,
+      recibo_assinado_por text,
+      recibo_assinatura_ip text,
+      criado_por_id integer references fin_pessoas(id),
+      criado_em timestamptz not null default now(),
+      atualizado_em timestamptz not null default now()
+    )`;
+  await db`create index if not exists ordens_agenda_idx on ordens (agendado_para)`;
+  await db`create index if not exists ordens_cliente_idx on ordens (cliente_id)`;
+  await db`create index if not exists ordens_status_idx on ordens (status)`;
+
+  await db`
+    create table if not exists ordem_fotos (
+      id serial primary key,
+      ordem_id integer not null references ordens(id) on delete cascade,
+      etapa text not null default 'antes' check (etapa in ('antes','depois','outro')),
+      mime text not null default 'image/jpeg',
+      dados bytea not null,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`create index if not exists ordem_fotos_idx on ordem_fotos (ordem_id)`;
+
+  await db`
+    create table if not exists estoque_mov (
+      id serial primary key,
+      item_id integer not null references estoque_itens(id) on delete cascade,
+      tipo text not null check (tipo in ('entrada','saida','ajuste')),
+      quantidade numeric(14,3) not null,
+      custo_unit numeric(14,2),
+      ordem_id integer references ordens(id) on delete set null,
+      lancamento_id integer references fin_lancamentos(id) on delete set null,
+      data date not null default current_date,
+      lancado_por_id integer references fin_pessoas(id),
+      observacao text,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`create index if not exists estoque_mov_idx on estoque_mov (item_id, data)`;
+
+  // Ligação de lançamentos do financeiro com a OS / contrato
+  await db`alter table fin_lancamentos add column if not exists ordem_id integer references ordens(id) on delete set null`;
+  await db`alter table fin_lancamentos add column if not exists cliente_id integer references clientes(id) on delete set null`;
+}

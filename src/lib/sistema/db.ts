@@ -1,5 +1,6 @@
 import "server-only";
 import postgres from "postgres";
+import { criarEstruturaServicos } from "./schema";
 
 // ============================================
 // Banco do sistema (Postgres: Supabase ou Neon pela Vercel)
@@ -115,6 +116,8 @@ async function criarEstrutura(db: Sql) {
       criado_em timestamptz not null default now()
     )`;
   await db`create index if not exists fin_cx_mov_idx on fin_caixinha_mov (caixinha_id, data)`;
+
+  await criarEstruturaServicos(db);
 
   const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from fin_pessoas`;
   if (n === 0) {

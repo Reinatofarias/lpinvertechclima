@@ -20,10 +20,12 @@ export interface Cadastros {
 export class ErroApi extends Error {
   codigo?: string;
   status: number;
-  constructor(msg: string, status: number, codigo?: string) {
+  dados?: Record<string, unknown>;
+  constructor(msg: string, status: number, codigo?: string, dados?: Record<string, unknown>) {
     super(msg);
     this.status = status;
     this.codigo = codigo;
+    this.dados = dados;
   }
 }
 
@@ -37,7 +39,7 @@ export async function api<T = unknown>(url: string, init?: RequestInit): Promise
   if (r.status === 401) {
     window.location.href = "/login";
   }
-  if (!r.ok) throw new ErroApi(j.erro ?? "Erro inesperado.", r.status, j.codigo);
+  if (!r.ok) throw new ErroApi(j.erro ?? "Erro inesperado.", r.status, j.codigo, j);
   return j as T;
 }
 

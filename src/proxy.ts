@@ -7,7 +7,7 @@ export async function proxy(request: NextRequest) {
   const logado = await tokenValido(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (pathname === "/login") {
-    if (logado) return NextResponse.redirect(new URL("/sistema/financeiro", request.url));
+    if (logado) return NextResponse.redirect(new URL("/sistema", request.url));
     return NextResponse.next();
   }
 
@@ -21,5 +21,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/login", "/sistema/:path*", "/api/fin/:path*"],
+  matcher: ["/login", "/sistema/:path*", "/api/fin/:path*", "/api/sis/:path*"],
 };

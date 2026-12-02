@@ -3,7 +3,7 @@
   "short_name": "Invertech",
   "description": "Sistema interno da Invertech Palmas",
   "lang": "pt-BR",
-  "start_url": "/sistema/financeiro",
+  "start_url": "/sistema",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

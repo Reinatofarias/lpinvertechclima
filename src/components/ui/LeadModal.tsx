@@ -104,6 +104,15 @@ export default function LeadModal() {
         ...getAttribution(),
       };
 
+      // Cópia do lead para o sistema interno da Invertech (em segundo plano:
+      // não espera resposta e, se falhar, o Make e o WhatsApp seguem normais)
+      fetch("/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      }).catch(() => {});
+
       const response = await fetch(webhookUrl, {
         method: "POST",
         headers: {
