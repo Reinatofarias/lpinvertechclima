@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { excluirOrdens } from "@/lib/sistema/exclusoes";
 import { banco } from "@/lib/sistema/db";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { assinarRecibo, carregarOrdem, validarOrdem } from "@/lib/sistema/ordensServidor";
@@ -168,12 +169,7 @@ export async function DELETE(_r: Request, ctx: Ctx) {
   if (!id) return NextResponse.json({ erro: "Serviço inválido." }, { status: 400 });
   try {
     const db = await banco();
-    const [o] = await db<{ status: string }[]>`select status from ordens where id = ${id}`;
-    if (!o) return NextResponse.json({ ok: true });
-    if (o.status === "concluido") {
-      return NextResponse.json({ erro: "Serviço concluído não pode ser excluído." }, { status: 409 });
-    }
-    await db`delete from ordens where id = ${id}`;
+    await db.begin((tx) => excluirOrdens(tx, [id]));
     return NextResponse.json({ ok: true });
   } catch (e) {
     return erroBanco(e);

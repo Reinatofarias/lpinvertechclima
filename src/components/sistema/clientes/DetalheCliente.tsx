@@ -248,9 +248,19 @@ export default function DetalheCliente({ id }: { id: number }) {
       {erroAcao && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erroAcao}</p>}
       <div className="text-center">
         {confirmarExcluir ? (
-          <button onClick={excluir} className="btn-perigo">
-            Confirmar: excluir {c.nome}
-          </button>
+          <span className="flex flex-wrap items-center gap-2">
+            {(d.ordens.length > 0 || d.contratos.length > 0) && (
+              <span className="text-xs text-red-700">
+                Apaga junto {d.ordens.length} serviço(s), {d.contratos.length} contrato(s), os aparelhos e as entradas deles no Financeiro.
+              </span>
+            )}
+            <button onClick={excluir} className="btn-perigo">
+              Confirmar: excluir {c.nome}
+            </button>
+            <button onClick={() => setConfirmarExcluir(false)} className="text-sm text-slate-500">
+              Voltar
+            </button>
+          </span>
         ) : (
           <button onClick={() => setConfirmarExcluir(true)} className="inline-flex items-center gap-1 text-sm text-slate-400 hover:text-red-600">
             <Trash2 size={14} /> Excluir cadastro

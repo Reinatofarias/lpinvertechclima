@@ -446,16 +446,20 @@ export default function DetalheOrdem({ id }: { id: number }) {
               <Ban size={14} /> Cancelar serviço
             </button>
           ))}
-        {o.status !== "concluido" &&
-          (confirmar === "excluir" ? (
-            <button onClick={excluir} className="btn-perigo">
-              Confirmar exclusão
-            </button>
+        {confirmar === "excluir" ? (
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-red-700">
+                {o.status === "concluido" ? "Apaga também a entrada no Financeiro e devolve as peças ao estoque." : "Não dá para desfazer."}
+              </span>
+              <button onClick={excluir} className="btn-perigo">
+                Confirmar exclusão
+              </button>
+            </span>
           ) : (
             <button onClick={() => setConfirmar("excluir")} className="inline-flex items-center gap-1 text-slate-400 hover:text-red-600">
               <Trash2 size={14} /> Excluir
             </button>
-          ))}
+          )}
       </div>
 
       {modal === "agendar" && <ModalAgendar ordem={o} pessoas={pessoas} onFechar={() => setModal(null)} onSalvo={() => { setModal(null); setAviso("Serviço agendado."); recarregar(); }} />}

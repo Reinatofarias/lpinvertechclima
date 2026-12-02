@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import BotaoExcluir from "../BotaoExcluir";
 import { CalendarPlus, FileSignature, Loader2, Pencil, Plus, Receipt, Search, X } from "lucide-react";
 import type { Cliente } from "@/lib/sistema/clientes";
 import { dataBR, dinheiro, hojeISO, mascaraDeNumero, mascaraValor, rotuloMesLongo, valorDaMascara } from "@/lib/sistema/formato";
@@ -341,6 +342,14 @@ function FormContrato({ contrato, onFechar, onSalvo }: { contrato: Contrato | nu
         <button disabled={salvando} className="btn-primario w-full justify-center py-3.5 text-base">
           {salvando && <Loader2 size={18} className="animate-spin" />} Salvar contrato
         </button>
+        {contrato && (
+          <BotaoExcluir
+            url={`/api/sis/contratos/${contrato.id}`}
+            rotulo="Excluir contrato"
+            aviso="Apaga o contrato e as cobranças ainda não pagas. O que já foi recebido continua no Financeiro."
+            onExcluido={onSalvo}
+          />
+        )}
       </form>
     </Modal>
   );

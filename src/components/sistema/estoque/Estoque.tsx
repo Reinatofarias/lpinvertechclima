@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import BotaoExcluir from "../BotaoExcluir";
 import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, Loader2, Package, Pencil, Plus, Search } from "lucide-react";
 import { dataBR, dinheiro, hojeISO, mascaraDeNumero, mascaraValor, valorDaMascara } from "@/lib/sistema/formato";
 import { Carregando, Chip, ErroApi, Modal, SemBanco, Vazio, api, lerQuemLancou, salvarQuemLancou } from "../financeiro/comum";
@@ -219,6 +220,14 @@ function FormItem({ item, onFechar, onSalvo }: { item: ItemEstoque | null; onFec
         <button disabled={salvando} className="btn-primario w-full justify-center py-3.5 text-base">
           {salvando && <Loader2 size={18} className="animate-spin" />} Salvar
         </button>
+        {item && (
+          <BotaoExcluir
+            url={`/api/sis/estoque/${item.id}`}
+            rotulo="Excluir item do estoque"
+            aviso="Apaga o item e o histórico de entradas e saídas dele. As compras lançadas continuam no Financeiro."
+            onExcluido={onSalvo}
+          />
+        )}
       </form>
     </Modal>
   );

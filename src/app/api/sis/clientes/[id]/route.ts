@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { excluirCliente } from "@/lib/sistema/exclusoes";
 import { banco } from "@/lib/sistema/db";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { validarCliente } from "../validar";
@@ -79,15 +80,7 @@ export async function DELETE(_r: Request, ctx: Ctx) {
   if (!id) return NextResponse.json({ erro: "Cliente inválido." }, { status: 400 });
   try {
     const db = await banco();
-    const [{ n }] = await db<{ n: number }[]>`
-      select ((select count(*) from ordens where cliente_id = ${id}) + (select count(*) from contratos where cliente_id = ${id}))::int as n`;
-    if (n > 0) {
-      return NextResponse.json(
-        { erro: "Esse cliente tem serviços ou contratos. Marque como 'perdido' em vez de excluir." },
-        { status: 409 },
-      );
-    }
-    await db`delete from clientes where id = ${id}`;
+    await db.begin((tx) => excluirCliente(tx, id));
     return NextResponse.json({ ok: true });
   } catch (e) {
     return erroBanco(e);

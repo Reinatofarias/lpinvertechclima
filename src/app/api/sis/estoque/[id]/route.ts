@@ -50,3 +50,18 @@ export async function PUT(request: Request, ctx: Ctx) {
     return erroBanco(e);
   }
 }
+
+// DELETE /api/sis/estoque/:id → exclui a peça e o histórico dela (despesas de compra continuam no Financeiro)
+export async function DELETE(_r: Request, ctx: Ctx) {
+  const negado = await exigirSessao();
+  if (negado) return negado;
+  const id = await idDe(ctx);
+  if (!id) return NextResponse.json({ erro: "Item inválido." }, { status: 400 });
+  try {
+    const db = await banco();
+    await db`delete from estoque_itens where id = ${id}`;
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return erroBanco(e);
+  }
+}
