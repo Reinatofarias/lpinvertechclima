@@ -8,6 +8,7 @@ import { linkWhatsapp } from "@/lib/sistema/clientes";
 import { Carregando, ErroApi, SemBanco, api } from "./financeiro/comum";
 import InstalarApp from "./InstalarApp";
 import BlocosExtrasInicio from "./InicioExtras";
+import { SECOES } from "./navegacao";
 
 interface Painel {
   financeiro: { entradas: number; saidas: number; a_pagar: number; a_receber: number };
@@ -149,6 +150,15 @@ export default function Inicio() {
               <p className="mt-2 text-xs text-slate-500">Clientes</p>
               <p className="font-outfit text-lg font-bold text-slate-900">{p.clientes.clientes}</p>
             </Link>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2">
+            {SECOES.slice(5).map((x) => (
+              <Link key={x.href} href={x.href} className="cartao flex flex-col items-center gap-1.5 px-1 py-3 text-center">
+                <x.icone size={20} className="text-slate-500" />
+                <span className="text-[11px] font-medium leading-tight text-slate-600">{x.nome.replace(" e ajustes", "").replace(" PMOC", "")}</span>
+              </Link>
+            ))}
           </div>
         </>
       )}

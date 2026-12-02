@@ -1,0 +1,74 @@
+import { NextResponse } from "next/server";
+import { banco } from "@/lib/sistema/db";
+import { erroBanco, exigirSessao } from "@/lib/sistema/api";
+
+const reData = /^\d{4}-\d{2}-\d{2}$/;
+
+// GET /api/sis/resultados?de=AAAA-MM-DD&ate=AAAA-MM-DD
+export async function GET(request: Request) {
+  const negado = await exigirSessao();
+  if (negado) return negado;
+  const q = new URL(request.url).searchParams;
+  const de = reData.test(q.get("de") ?? "") ? q.get("de")! : "1900-01-01";
+  const ate = reData.test(q.get("ate") ?? "") ? q.get("ate")! : "2999-12-31";
+  try {
+    const db = await banco();
+    // datas no fuso de Palmas
+    const periodo = db`(o.concluido_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date`;
+
+    const [resumo] = await db`
+      select
+        count(*) filter (where o.status = 'concluido' and ${periodo})::int as servicos,
+        coalesce(sum(o.valor_total) filter (where o.status = 'concluido' and ${periodo}), 0)::float8 as faturado,
+        count(*) filter (where (o.criado_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date)::int as orcamentos,
+        count(*) filter (where (o.criado_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date
+          and o.aprovado_em is not null)::int as aprovados,
+        count(*) filter (where o.status = 'concluido' and ${periodo} and o.recibo_assinado_em is not null)::int as assinados,
+        coalesce(sum(o.valor_total) filter (where o.status = 'concluido' and not o.pago), 0)::float8 as a_receber
+      from ordens o`;
+
+    const porTipo = await db`
+      select o.tipo_servico as nome, count(*)::int as qtd, sum(o.valor_total)::float8 as total
+      from ordens o where o.status = 'concluido' and ${periodo}
+      group by 1 order by total desc`;
+
+    const porTecnico = await db`
+      select coalesce(p.nome, 'Sem técnico') as nome, count(*)::int as qtd, sum(o.valor_total)::float8 as total,
+        sum(o.comissao_valor)::float8 as comissao, max(o.comissao_pct)::float8 as pct
+      from ordens o left join fin_pessoas p on p.id = o.tecnico_id
+      where o.status = 'concluido' and ${periodo}
+      group by 1 order by total desc`;
+
+    // Leads que chegaram no período: de onde vieram, quantos fecharam e quanto já faturaram
+    const porOrigem = await db`
+      with leads as (
+        select c.id, coalesce(c.origem, 'Não informado') as origem,
+          (select ls.utm_campaign from leads_site ls where ls.cliente_id = c.id and ls.utm_campaign is not null
+            order by ls.criado_em limit 1) as campanha
+        from clientes c
+        where (c.criado_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date
+      ), vendas as (
+        select o.cliente_id, count(*) as qtd, sum(o.valor_total) as total
+        from ordens o where o.status = 'concluido' group by 1
+      )
+      select l.origem, l.campanha, count(*)::int as leads,
+        count(v.cliente_id)::int as fecharam,
+        coalesce(sum(v.total), 0)::float8 as faturado
+      from leads l left join vendas v on v.cliente_id = l.id
+      group by l.origem, l.campanha
+      order by leads desc`;
+
+    const termos = await db`
+      select ls.utm_term as termo, count(distinct ls.cliente_id)::int as leads,
+        count(distinct o.cliente_id)::int as fecharam
+      from leads_site ls
+      left join ordens o on o.cliente_id = ls.cliente_id and o.status = 'concluido'
+      where ls.utm_term is not null
+        and (ls.criado_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date
+      group by 1 order by leads desc limit 15`;
+
+    return NextResponse.json({ resumo, porTipo, porTecnico, porOrigem, termos });
+  } catch (e) {
+    return erroBanco(e);
+  }
+}

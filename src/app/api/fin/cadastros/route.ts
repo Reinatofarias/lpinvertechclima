@@ -10,7 +10,7 @@ export async function GET() {
   if (negado) return negado;
   try {
     const db = await banco();
-    const pessoas = await db`select id, nome, ativo from fin_pessoas order by nome`;
+    const pessoas = await db`select id, nome, ativo, tecnico, comissao_pct::float8 as comissao_pct, telefone from fin_pessoas order by nome`;
     const categorias = await db`select id, nome, tipo, ativo from fin_categorias order by tipo, nome`;
     return NextResponse.json({ pessoas, categorias });
   } catch (e) {

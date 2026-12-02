@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Plus, Search, Snowflake, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Loader2, Package, Plus, Search, Snowflake, Trash2, UserPlus, X } from "lucide-react";
 import { nomeEquipamento, type Cliente, type Equipamento } from "@/lib/sistema/clientes";
 import { dinheiro, mascaraDeNumero, mascaraValor, valorDaMascara } from "@/lib/sistema/formato";
 import { TIPOS_SERVICO, tipoServico, type ChecklistItem, type Ordem } from "@/lib/sistema/ordens";
@@ -11,6 +11,7 @@ import { Carregando, Chip, api, lerQuemLancou } from "../financeiro/comum";
 import { usePessoas } from "../usePessoas";
 import FormCliente from "../clientes/FormCliente";
 import FormEquipamento from "../clientes/FormEquipamento";
+import { useEstoque } from "../estoque/Estoque";
 
 interface ItemForm {
   descricao: string;
@@ -66,6 +67,8 @@ export default function FormOrdem({
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
+  const [verEstoque, setVerEstoque] = useState(false);
+  const { itens: estoque } = useEstoque();
 
   // Edição: carrega a OS
   useEffect(() => {
@@ -291,6 +294,7 @@ export default function FormOrdem({
           {itens.map((i, k) => (
             <li key={k} className="rounded-xl border border-slate-200 p-3">
               <div className="flex gap-2">
+                {i.estoque_item_id && <Package size={18} className="mt-2.5 shrink-0 text-[#2B7DE9]" aria-label="Do estoque" />}
                 <input className="campo" placeholder="Descrição" value={i.descricao} onChange={(e) => setItem(k, "descricao", e.target.value)} />
                 <button onClick={() => setItens((x) => x.filter((_, n) => n !== k))} className="shrink-0 p-2 text-slate-300 hover:text-red-500" aria-label="Remover">
                   <Trash2 size={17} />
@@ -306,9 +310,45 @@ export default function FormOrdem({
             </li>
           ))}
         </ul>
-        <button type="button" onClick={() => addItem()} className="btn-secundario w-full justify-center">
-          <Plus size={16} /> Adicionar item
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => addItem()} className="btn-secundario justify-center">
+            <Plus size={16} /> Adicionar item
+          </button>
+          <button type="button" onClick={() => setVerEstoque(!verEstoque)} className="btn-secundario justify-center">
+            <Package size={16} /> Peça do estoque
+          </button>
+        </div>
+        {verEstoque && (
+          <div className="rounded-xl border border-slate-200 p-2">
+            {!estoque?.filter((x) => x.ativo).length ? (
+              <p className="p-2 text-sm text-slate-400">Nenhum item no estoque ainda.</p>
+            ) : (
+              <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto">
+                {estoque
+                  .filter((x) => x.ativo)
+                  .map((x) => (
+                    <li key={x.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setItens((l) => [...l, { descricao: x.nome, qtd: "1", valor: mascaraDeNumero(x.preco_venda || null), estoque_item_id: x.id }]);
+                          setVerEstoque(false);
+                        }}
+                        className="flex w-full justify-between gap-2 px-2 py-2 text-left text-sm"
+                      >
+                        <span className="text-slate-800">{x.nome}</span>
+                        <span className="shrink-0 text-xs text-slate-500">
+                          tem {x.quantidade.toLocaleString("pt-BR")} {x.unidade}
+                          {x.preco_venda ? ` · ${dinheiro(x.preco_venda)}` : ""}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            )}
+            <p className="px-2 pt-1 text-xs text-slate-500">Ao concluir o serviço, a quantidade sai do estoque sozinha.</p>
+          </div>
+        )}
         <div className="grid grid-cols-2 items-end gap-3 border-t border-slate-100 pt-3">
           <label>
             <span className="rotulo">Desconto (R$)</span>

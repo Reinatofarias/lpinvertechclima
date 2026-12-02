@@ -242,8 +242,8 @@ export default function PaginaPublica({ token }: { token: string }) {
                 <Assinatura onChange={setAssinatura} />
                 <label className="flex items-start gap-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
                   <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} />
-                  Confirmo que o serviço de {o.tipo_servico.toLowerCase()} foi realizado e que paguei {brl(o.valor_total)}
-                  {o.forma_pagamento ? ` (${o.forma_pagamento})` : ""}.
+                  Confirmo que o serviço de {o.tipo_servico.toLowerCase()} foi realizado
+                  {o.valor_total > 0 ? ` e que paguei ${brl(o.valor_total)}${o.forma_pagamento ? ` (${o.forma_pagamento})` : ""}` : ""}.
                 </label>
                 {msg && <p className="text-sm text-red-600">{msg}</p>}
                 <button onClick={() => enviar("assinar")} disabled={enviando} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-4 text-lg font-bold text-white disabled:opacity-60">

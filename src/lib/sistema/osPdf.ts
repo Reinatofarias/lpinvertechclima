@@ -149,8 +149,10 @@ export async function gerarPdfOrdem(
     doc.setFillColor(240, 253, 244);
     doc.setDrawColor(...VERDE);
     const texto = t(
-      `Recebemos de ${o.cliente_nome} a quantia de ${brl(o.valor_total)}${o.forma_pagamento ? ` (${o.forma_pagamento})` : ""}, ` +
-        `referente ao serviço de ${o.tipo_servico}${o.pago_em ? `, pago em ${dataBR(o.pago_em)}` : ""}.`,
+      o.valor_total > 0
+        ? `Recebemos de ${o.cliente_nome} a quantia de ${brl(o.valor_total)}${o.forma_pagamento ? ` (${o.forma_pagamento})` : ""}, ` +
+            `referente ao serviço de ${o.tipo_servico}${o.pago_em ? `, pago em ${dataBR(o.pago_em)}` : ""}.`
+        : `Declaramos que foi realizado para ${o.cliente_nome} o serviço de ${o.tipo_servico} em ${dataBR(o.concluido_em)}, sem custo adicional.`,
     );
     const p = doc.splitTextToSize(texto, W - 2 * M - 8);
     const hBox = p.length * 4.8 + 8 + (o.garantia_ate ? 5 : 0);

@@ -824,8 +824,8 @@ function ModalAssinar({ ordem, onFechar, onSalvo }: { ordem: OrdemCompleta; onFe
         <Assinatura onChange={setAssinatura} />
         <label className="flex items-start gap-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
           <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={confirmo} onChange={(e) => setConfirmo(e.target.checked)} />
-          Confirmo que o serviço de {ordem.tipo_servico.toLowerCase()} foi realizado e que paguei {dinheiro(ordem.valor_total)}
-          {ordem.forma_pagamento ? ` (${ordem.forma_pagamento})` : ""}.
+          Confirmo que o serviço de {ordem.tipo_servico.toLowerCase()} foi realizado
+          {ordem.valor_total > 0 ? ` e que paguei ${dinheiro(ordem.valor_total)}${ordem.forma_pagamento ? ` (${ordem.forma_pagamento})` : ""}` : ""}.
         </label>
         {erro && <p className="text-sm text-red-600">{erro}</p>}
         <button onClick={salvar} disabled={salvando} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-base font-bold text-white disabled:opacity-60">
