@@ -41,6 +41,30 @@ export async function api<T = unknown>(url: string, init?: RequestInit): Promise
   return j as T;
 }
 
+// ---------- "Quem está lançando" fica lembrado no aparelho ----------
+
+const QUEM_LANCOU_KEY = "invertech_quem_lancou";
+export function lerQuemLancou(): string {
+  try {
+    return localStorage.getItem(QUEM_LANCOU_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+export function salvarQuemLancou(id: string) {
+  try {
+    localStorage.setItem(QUEM_LANCOU_KEY, id);
+  } catch {}
+}
+
+export function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className={`chip ${ativo ? "chip-ativo" : ""}`}>
+      {children}
+    </button>
+  );
+}
+
 // ---------- Filtro de "centro": todos | empresa | pessoal | p<ID> ----------
 
 export type CentroFiltro = string;

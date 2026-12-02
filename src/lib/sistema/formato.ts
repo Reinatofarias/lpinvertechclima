@@ -45,6 +45,18 @@ export const eixo = (n: number) => {
   return Math.round(n).toLocaleString("pt-BR");
 };
 
+/** Formata o que a pessoa digita como dinheiro: "12345" → "123,45". */
+export function mascaraValor(txt: string) {
+  const dig = txt.replace(/\D/g, "").replace(/^0+/, "").slice(0, 11);
+  if (!dig) return "";
+  const n = dig.padStart(3, "0");
+  const int = n.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${int},${n.slice(-2)}`;
+}
+export const valorDaMascara = (s: string) => Number(s.replace(/\./g, "").replace(",", ".")) || 0;
+/** número → texto da máscara (para editar) */
+export const mascaraDeNumero = (n: number | null) => (n ? mascaraValor(Math.round(n * 100).toString()) : "");
+
 export interface Periodo {
   de: string;
   ate: string;

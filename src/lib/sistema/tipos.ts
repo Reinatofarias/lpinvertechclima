@@ -98,3 +98,42 @@ export function validarEntrada(b: Record<string, unknown>): { ok: true; v: Lanca
     },
   };
 }
+
+// ---------- Caixinhas ----------
+
+export type TipoMov = "guardar" | "resgatar" | "rendimento";
+
+export interface Caixinha {
+  id: number;
+  nome: string;
+  emoji: string;
+  meta: number | null;
+  prazo: string | null;
+  centro: Centro;
+  pessoa_id: number | null;
+  pessoa_nome: string | null;
+  arquivada: boolean;
+  saldo: number; // saldo de hoje
+  saldo_ate: number; // saldo no fim do período pedido
+  guardou: number; // no período
+  resgatou: number; // no período
+  rendeu: number; // no período
+}
+
+export interface MovCaixinha {
+  id: number;
+  caixinha_id: number;
+  tipo: TipoMov;
+  valor: number;
+  data: string;
+  lancado_por_id: number | null;
+  lancado_por_nome: string | null;
+  observacao: string | null;
+}
+
+export const EMOJIS_CAIXINHA = ["💰", "🏦", "🛟", "🚗", "🏠", "✈️", "🎓", "🛠️", "❄️", "🎁", "💍", "👶", "🏖️", "📱", "🧾", "🐷"];
+
+export function nomeDono(c: Pick<Caixinha, "centro" | "pessoa_nome">): string {
+  if (c.centro === "empresa") return "Empresa";
+  return c.pessoa_nome ? `Pessoal – ${c.pessoa_nome}` : "Pessoal";
+}

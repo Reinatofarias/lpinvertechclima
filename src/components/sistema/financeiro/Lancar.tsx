@@ -3,31 +3,13 @@
 import { useMemo, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { nomeCentro, type Lancamento } from "@/lib/sistema/tipos";
-import { dataBR, dinheiro, hojeISO, periodoMes } from "@/lib/sistema/formato";
-import { Carregando, Vazio, api, useLancamentos, type Cadastros } from "./comum";
+import { dataBR, dinheiro, hojeISO, mascaraValor, periodoMes, valorDaMascara } from "@/lib/sistema/formato";
+import { Carregando, Chip, Vazio, api, lerQuemLancou, salvarQuemLancou, useLancamentos, type Cadastros } from "./comum";
 import FormLancamento from "./FormLancamento";
 
 // Lançamento rápido, no estilo app: tudo em botões de toque.
 
-const QUEM_LANCOU_KEY = "invertech_quem_lancou";
 const FORMAS = ["Pix", "Dinheiro", "Débito", "Crédito", "Boleto"];
-
-function lerLocal(k: string) {
-  try {
-    return localStorage.getItem(k) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-/** Formata o que a pessoa digita como dinheiro: "12345" → "123,45". */
-function mascaraValor(txt: string) {
-  const dig = txt.replace(/\D/g, "").replace(/^0+/, "").slice(0, 11);
-  if (!dig) return "";
-  const n = dig.padStart(3, "0");
-  const int = n.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return `${int},${n.slice(-2)}`;
-}
 
 export default function Lancar({
   cadastros,
@@ -45,7 +27,7 @@ export default function Lancar({
   const [valor, setValor] = useState("");
   const [categoria, setCategoria] = useState<number | null>(null);
   const [deQuem, setDeQuem] = useState<string>("empresa"); // "empresa" ou id da pessoa
-  const [quemLancou, setQuemLancou] = useState<string>(() => lerLocal(QUEM_LANCOU_KEY));
+  const [quemLancou, setQuemLancou] = useState<string>(() => lerQuemLancou());
   const [forma, setForma] = useState<string>("");
   const [pago, setPago] = useState(true);
   const [descricao, setDescricao] = useState("");
@@ -81,7 +63,7 @@ export default function Lancar({
   async function lancar() {
     setErro("");
     setOk("");
-    const v = Number(valor.replace(/\./g, "").replace(",", "."));
+    const v = valorDaMascara(valor);
     if (!v) return setErro("Digite o valor.");
     if (!quemLancou) return setErro("Toque em quem está lançando.");
     const cat = categorias.find((c) => c.id === catSelecionada);
@@ -102,9 +84,7 @@ export default function Lancar({
           lancado_por_id: Number(quemLancou),
         }),
       });
-      try {
-        localStorage.setItem(QUEM_LANCOU_KEY, quemLancou);
-      } catch {}
+      salvarQuemLancou(quemLancou);
       setOk(`${tipo === "receita" ? "Entrada" : "Saída"} de ${dinheiro(v)} lançada.`);
       setValor("");
       setDescricao("");
@@ -297,14 +277,6 @@ export default function Lancar({
         />
       )}
     </div>
-  );
-}
-
-function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className={`chip ${ativo ? "chip-ativo" : ""}`}>
-      {children}
-    </button>
   );
 }
 

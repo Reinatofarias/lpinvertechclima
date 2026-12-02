@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BarChart3, FileText, Home, LayoutDashboard, ListChecks, Plus, PlusCircle, Settings } from "lucide-react";
+import { BarChart3, ChevronRight, FileText, Grid2x2, Home, LayoutDashboard, ListChecks, PiggyBank, Plus, PlusCircle, Settings } from "lucide-react";
 import { Carregando, ErroApi, SemBanco, api, type Cadastros } from "./comum";
 import VisaoGeral from "./VisaoGeral";
 import Lancamentos from "./Lancamentos";
@@ -9,13 +9,15 @@ import Relatorios from "./Relatorios";
 import Configuracoes from "./Configuracoes";
 import FormLancamento from "./FormLancamento";
 import Lancar from "./Lancar";
+import Caixinhas from "./Caixinhas";
 import InstalarApp from "../InstalarApp";
 
-type Aba = "visao" | "lancar" | "lancamentos" | "relatorios" | "config";
+type Aba = "visao" | "lancar" | "lancamentos" | "caixinhas" | "relatorios" | "config" | "mais";
 const ABAS: Array<{ id: Aba; nome: string; icone: typeof BarChart3 }> = [
   { id: "visao", nome: "Visão geral", icone: LayoutDashboard },
   { id: "lancar", nome: "Lançar", icone: PlusCircle },
   { id: "lancamentos", nome: "Lançamentos", icone: ListChecks },
+  { id: "caixinhas", nome: "Caixinhas", icone: PiggyBank },
   { id: "relatorios", nome: "Relatórios", icone: FileText },
   { id: "config", nome: "Cadastros", icone: Settings },
 ];
@@ -46,12 +48,12 @@ export default function Financeiro() {
     };
   }, [rodadaCad]);
 
-  const BARRA: Array<{ id: Aba; nome: string; icone: typeof BarChart3 }> = [
+  const BARRA: Array<{ id: Aba; nome: string; icone: typeof BarChart3; tambem?: Aba[] }> = [
     { id: "visao", nome: "Início", icone: Home },
     { id: "lancamentos", nome: "Lançamentos", icone: ListChecks },
     { id: "lancar", nome: "Lançar", icone: PlusCircle },
-    { id: "relatorios", nome: "Relatórios", icone: FileText },
-    { id: "config", nome: "Mais", icone: Settings },
+    { id: "caixinhas", nome: "Caixinhas", icone: PiggyBank },
+    { id: "mais", nome: "Mais", icone: Grid2x2, tambem: ["relatorios", "config"] },
   ];
   const irPara = (a: Aba) => {
     setAba(a);
@@ -69,11 +71,17 @@ export default function Financeiro() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2B7DE9]">Invertech Palmas</p>
           <h1 className="font-outfit text-2xl sm:text-3xl font-bold text-slate-900">
-            <span className="lg:hidden">{aba === "visao" ? "Financeiro" : ABAS.find((a) => a.id === aba)?.nome}</span>
+            <span className="lg:hidden">
+              {aba === "visao" ? "Financeiro" : aba === "mais" ? "Mais" : ABAS.find((a) => a.id === aba)?.nome}
+            </span>
             <span className="hidden lg:inline">Financeiro</span>
           </h1>
           <p className="text-sm text-slate-500">
-            {aba === "lancar" ? "Entrada ou saída da empresa ou pessoal." : "Empresa e gastos pessoais em um só lugar."}
+            {aba === "lancar"
+              ? "Entrada ou saída da empresa ou pessoal."
+              : aba === "caixinhas"
+                ? "Quanto dinheiro fica guardado, por objetivo."
+                : "Empresa e gastos pessoais em um só lugar."}
           </p>
         </div>
         {cadastros && (
@@ -119,7 +127,30 @@ export default function Financeiro() {
       ) : (
         <>
           {aba === "visao" && <InstalarApp />}
-          {aba === "visao" && <VisaoGeral cadastros={cadastros} versao={versao} onAlterado={salvo} />}
+          {aba === "visao" && (
+            <VisaoGeral cadastros={cadastros} versao={versao} onAlterado={salvo} onIrCaixinhas={() => irPara("caixinhas")} />
+          )}
+          {aba === "caixinhas" && <Caixinhas cadastros={cadastros} versao={versao} onAlterado={salvo} />}
+          {aba === "mais" && (
+            <div className="space-y-3">
+              {[
+                { id: "relatorios" as Aba, nome: "Relatórios", desc: "Período, gráficos, PDF e planilha", icone: FileText },
+                { id: "config" as Aba, nome: "Cadastros", desc: "Pessoas, categorias e aplicativo", icone: Settings },
+              ].map((x) => (
+                <button key={x.id} onClick={() => irPara(x.id)} className="cartao flex w-full items-center gap-4 p-4 text-left active:scale-[0.99]">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#2B7DE9]">
+                    <x.icone size={22} />
+                  </span>
+                  <span className="flex-1">
+                    <span className="block font-semibold text-slate-900">{x.nome}</span>
+                    <span className="block text-sm text-slate-500">{x.desc}</span>
+                  </span>
+                  <ChevronRight size={20} className="text-slate-400" />
+                </button>
+              ))}
+              <InstalarApp variante="login" />
+            </div>
+          )}
           {aba === "lancar" && (
             <Lancar cadastros={cadastros} versao={versao} onAlterado={salvo} onVerMes={() => irPara("lancamentos")} />
           )}
@@ -150,11 +181,11 @@ export default function Financeiro() {
               key={b.id}
               onClick={() => irPara(b.id)}
               className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${
-                aba === b.id ? "text-[#2B7DE9]" : "text-slate-500"
+                aba === b.id || b.tambem?.includes(aba) ? "text-[#2B7DE9]" : "text-slate-500"
               }`}
             >
               <span className="flex h-7 items-center">
-                <b.icone size={b.id === "lancar" ? 27 : 22} strokeWidth={aba === b.id ? 2.4 : 1.8} />
+                <b.icone size={b.id === "lancar" ? 27 : 22} strokeWidth={aba === b.id || b.tambem?.includes(aba) ? 2.4 : 1.8} />
               </span>
               {b.nome}
             </button>

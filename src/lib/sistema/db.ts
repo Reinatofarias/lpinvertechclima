@@ -90,6 +90,32 @@ async function criarEstrutura(db: Sql) {
     )`;
   await db`create index if not exists fin_lanc_data_idx on fin_lancamentos (data)`;
 
+  // Caixinhas (dinheiro guardado, estilo Nubank)
+  await db`
+    create table if not exists fin_caixinhas (
+      id serial primary key,
+      nome text not null,
+      emoji text not null default '💰',
+      meta numeric(14,2) check (meta is null or meta > 0),
+      prazo date,
+      centro text not null default 'empresa' check (centro in ('empresa','pessoal')),
+      pessoa_id integer references fin_pessoas(id),
+      arquivada boolean not null default false,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`
+    create table if not exists fin_caixinha_mov (
+      id serial primary key,
+      caixinha_id integer not null references fin_caixinhas(id) on delete cascade,
+      tipo text not null check (tipo in ('guardar','resgatar','rendimento')),
+      valor numeric(14,2) not null check (valor > 0),
+      data date not null,
+      lancado_por_id integer references fin_pessoas(id),
+      observacao text,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`create index if not exists fin_cx_mov_idx on fin_caixinha_mov (caixinha_id, data)`;
+
   const [{ n }] = await db<{ n: number }[]>`select count(*)::int as n from fin_pessoas`;
   if (n === 0) {
     await db`insert into fin_pessoas (nome) values ('Rheuba'), ('Eduardo') on conflict do nothing`;

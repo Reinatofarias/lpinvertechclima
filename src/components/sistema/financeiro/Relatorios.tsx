@@ -12,7 +12,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { nomeCentro } from "@/lib/sistema/tipos";
+import { nomeCentro, nomeDono } from "@/lib/sistema/tipos";
+import { filtrarPorCentro, useCaixinhas } from "./Caixinhas";
 import {
   ATALHOS,
   agrupar,
@@ -58,11 +59,15 @@ export default function Relatorios({ cadastros, versao }: { cadastros: Cadastros
   const catDesp = porCategoria(dados, "despesa");
   const catRec = porCategoria(dados, "receita");
   const filtroNome = nomeFiltroCentro(centro, cadastros.pessoas);
+  const cx = useCaixinhas(periodo.de, periodo.ate, versao, true);
+  const caixinhas = filtrarPorCentro(cx.dados, centro).filter(
+    (c) => !c.arquivada || c.saldo_ate !== 0 || c.guardou || c.resgatou || c.rendeu,
+  );
 
   async function pdf() {
     setGerando(true);
     try {
-      await gerarRelatorioPdf({ de: periodo.de, ate: periodo.ate, filtro: filtroNome, lancamentos: dados, incluirLista });
+      await gerarRelatorioPdf({ de: periodo.de, ate: periodo.ate, filtro: filtroNome, lancamentos: dados, incluirLista, caixinhas });
     } finally {
       setGerando(false);
     }
@@ -172,6 +177,21 @@ export default function Relatorios({ cadastros, versao }: { cadastros: Cadastros
             />
             <Barras titulo="Saídas por categoria" itens={catDesp} cor={COR_SAIDA} />
             <Barras titulo="Entradas por categoria" itens={catRec} cor={COR_ENTRADA} />
+            {caixinhas.length > 0 && (
+              <Tabela
+                titulo="Caixinhas"
+                cab={["Caixinha", "Saldo no fim", "Guardou", "Rendeu", "Resgatou"]}
+                linhas={caixinhas.map((c) => [
+                  `${c.emoji} ${c.nome}`,
+                  dinheiro(c.saldo_ate),
+                  dinheiro(c.guardou),
+                  dinheiro(c.rendeu),
+                  dinheiro(c.resgatou),
+                ])}
+                rodape={`Total guardado: ${dinheiro(caixinhas.reduce((a, c) => a + c.saldo_ate, 0))}`}
+                dono={caixinhas.map((c) => nomeDono(c))}
+              />
+            )}
             {meses.length > 1 && (
               <Tabela
                 titulo="Resumo por mês"
@@ -186,7 +206,19 @@ export default function Relatorios({ cadastros, versao }: { cadastros: Cadastros
   );
 }
 
-function Tabela({ titulo, cab, linhas }: { titulo: string; cab: string[]; linhas: string[][] }) {
+function Tabela({
+  titulo,
+  cab,
+  linhas,
+  rodape,
+  dono,
+}: {
+  titulo: string;
+  cab: string[];
+  linhas: string[][];
+  rodape?: string;
+  dono?: string[];
+}) {
   return (
     <div className="cartao p-5">
       <h3 className="font-outfit font-semibold text-slate-900">{titulo}</h3>
@@ -202,11 +234,12 @@ function Tabela({ titulo, cab, linhas }: { titulo: string; cab: string[]; linhas
           </tr>
         </thead>
         <tbody>
-          {linhas.map((l) => (
-            <tr key={l[0]} className="border-t border-slate-100">
+          {linhas.map((l, li) => (
+            <tr key={`${l[0]}-${li}`} className="border-t border-slate-100">
               {l.map((c, i) => (
                 <td key={i} className={`py-2 ${i ? "pl-3 text-right" : "pr-3 font-medium text-slate-800"}`}>
                   {c}
+                  {i === 0 && dono && <span className="block text-xs font-normal text-slate-400">{dono[li]}</span>}
                 </td>
               ))}
             </tr>
@@ -214,6 +247,7 @@ function Tabela({ titulo, cab, linhas }: { titulo: string; cab: string[]; linhas
         </tbody>
       </table>
       </div>
+      {rodape && <p className="mt-3 text-right text-sm font-semibold text-slate-900">{rodape}</p>}
     </div>
   );
 }

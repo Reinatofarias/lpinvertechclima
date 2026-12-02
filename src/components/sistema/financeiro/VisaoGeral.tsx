@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowDownCircle, ArrowUpCircle, ChevronLeft, ChevronRight, Clock, Scale } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, ChevronLeft, ChevronRight, Clock, PiggyBank, Scale } from "lucide-react";
 import {
   Bar,
   CartesianGrid,
@@ -48,15 +48,18 @@ import {
   type Cadastros,
 } from "./comum";
 import FormLancamento from "./FormLancamento";
+import { filtrarPorCentro, useCaixinhas } from "./Caixinhas";
 
 export default function VisaoGeral({
   cadastros,
   versao,
   onAlterado,
+  onIrCaixinhas,
 }: {
   cadastros: Cadastros;
   versao: number;
   onAlterado: () => void;
+  onIrCaixinhas: () => void;
 }) {
   const [mes, setMes] = useState(() => inicioMes());
   const [centro, setCentro] = useState("todos");
@@ -72,6 +75,11 @@ export default function VisaoGeral({
     [de12, ate, centro, versao],
   );
   const { dados, carregando, recarregar } = useLancamentos(params);
+
+  const cx = useCaixinhas(`${mesISO}-01`, ate, versao);
+  const caixinhasFiltradas = filtrarPorCentro(cx.dados, centro);
+  const guardadoTotal = caixinhasFiltradas.reduce((a, c) => a + c.saldo_ate, 0);
+  const guardadoMes = caixinhasFiltradas.reduce((a, c) => a + c.guardou + c.rendeu - c.resgatou, 0);
 
   const doMes = useMemo(() => dados.filter((l) => l.data.startsWith(mesISO)), [dados, mesISO]);
   const t = totais(doMes);
@@ -129,6 +137,24 @@ export default function VisaoGeral({
               detalhe={`a pagar · ${dinheiro(t.aReceber)} a receber`}
             />
           </div>
+
+          <button
+            onClick={onIrCaixinhas}
+            className="flex w-full items-center gap-4 rounded-2xl bg-gradient-to-r from-[#0C2D6B] to-[#2B7DE9] p-4 text-left text-white shadow-sm active:scale-[0.99] sm:p-5"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
+              <PiggyBank size={24} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold uppercase tracking-wide text-white/70">Guardado nas caixinhas</span>
+              <span className="block font-outfit text-2xl font-bold">{dinheiro(guardadoTotal)}</span>
+              <span className="block text-sm text-white/80">
+                {guardadoMes >= 0 ? "+ " : "– "}
+                {dinheiro(Math.abs(guardadoMes))} neste mês
+              </span>
+            </span>
+            <ChevronRight size={20} className="shrink-0 text-white/60" />
+          </button>
 
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="cartao p-5 lg:col-span-2">

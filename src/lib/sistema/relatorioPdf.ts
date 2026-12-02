@@ -1,5 +1,5 @@
 // Gera o relatório financeiro em PDF no navegador (jsPDF + autoTable).
-import { nomeCentro, type Lancamento } from "./tipos";
+import { nomeCentro, nomeDono, type Caixinha, type Lancamento } from "./tipos";
 import { agrupar, dataBR, dinheiro, porCategoria, porMes, rotuloMes, totais } from "./formato";
 
 export interface OpcoesRelatorio {
@@ -8,6 +8,7 @@ export interface OpcoesRelatorio {
   filtro: string; // ex.: "Empresa + pessoal"
   lancamentos: Lancamento[];
   incluirLista: boolean;
+  caixinhas?: Caixinha[];
 }
 
 type RGB = [number, number, number];
@@ -216,6 +217,31 @@ export async function gerarRelatorioPdf(o: OpcoesRelatorio) {
       head: [["Pessoa", "Lançamentos", "Entradas", "Saídas"]],
       body: quem.map((c) => [c.nome, String(c.qtd), brl(c.entradas), brl(c.saidas)]),
       columnStyles: { 1: { halign: "center" }, 2: { halign: "right" }, 3: { halign: "right" } },
+    });
+    depois();
+  }
+
+  // ---------- Caixinhas ----------
+  const cxs = o.caixinhas ?? [];
+  if (cxs.length) {
+    titulo("Caixinhas (dinheiro guardado)");
+    const totalCx = cxs.reduce((a, c) => a + c.saldo_ate, 0);
+    autoTable(doc, {
+      ...estiloTabela,
+      startY: y,
+      head: [["Caixinha", "De quem", "Meta", "Saldo no fim", "Guardou", "Rendeu", "Resgatou"]],
+      body: cxs.map((c) => [
+        t(c.nome),
+        t(nomeDono(c)),
+        c.meta ? brl(c.meta) : "-",
+        brl(c.saldo_ate),
+        brl(c.guardou),
+        brl(c.rendeu),
+        brl(c.resgatou),
+      ]),
+      foot: [["Total guardado", "", "", brl(totalCx), "", "", ""]],
+      footStyles: { fillColor: [241, 245, 249], textColor: [15, 23, 42], fontStyle: "bold" },
+      columnStyles: { 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right" }, 6: { halign: "right" } },
     });
     depois();
   }
