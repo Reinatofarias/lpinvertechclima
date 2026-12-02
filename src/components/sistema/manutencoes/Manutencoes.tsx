@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BellRing, Check, ChevronDown, Loader2, MessageCircle, Pencil, RotateCcw, Sparkles, Undo2 } from "lucide-react";
+import { BellRing, CalendarPlus, Check, ChevronDown, Loader2, MessageCircle, Pencil, RotateCcw, Sparkles, Undo2 } from "lucide-react";
 import { linkWhatsapp } from "@/lib/sistema/clientes";
 import { dataBR, hojeISO } from "@/lib/sistema/formato";
 import {
@@ -288,7 +288,7 @@ function CartaoLembrete({ c, modelo, onMudou }: { c: ClienteLembrete; modelo: st
           </button>
         </div>
       ) : (
-        <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+        <div className="mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
           <a
             href={linkWhatsapp(c.telefone, montarMensagem(modelo, c))}
             target="_blank"
@@ -298,8 +298,15 @@ function CartaoLembrete({ c, modelo, onMudou }: { c: ClienteLembrete; modelo: st
           >
             <MessageCircle size={18} /> {c.avisadoEm ? "Lembrar de novo" : "Lembrar no WhatsApp"}
           </a>
-          <button onClick={() => setRegistrar(true)} className="btn-secundario px-3 text-xs" title="Já fez a limpeza">
-            <Check size={15} /> Limpeza feita
+          <Link
+            href={`/sistema/os/nova?cliente=${c.cliente_id}&tipo=${encodeURIComponent("Higienização")}&equip=${ids.join(",")}`}
+            className="btn-secundario flex-col gap-0.5 px-2.5 text-[11px]"
+            title="Criar orçamento de higienização"
+          >
+            <CalendarPlus size={16} /> Agendar
+          </Link>
+          <button onClick={() => setRegistrar(true)} className="btn-secundario flex-col gap-0.5 px-2.5 text-[11px]" title="Já fez a limpeza">
+            <Check size={16} /> Já fez
           </button>
         </div>
       )}

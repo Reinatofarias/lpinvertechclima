@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownCircle, ArrowUpCircle, ChevronRight, MessageCircle, PiggyBank, UserPlus, Users, Wallet } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, ChevronRight, FileText, MessageCircle, PiggyBank, UserPlus, Users, Wallet } from "lucide-react";
 import { dinheiro } from "@/lib/sistema/formato";
 import { linkWhatsapp } from "@/lib/sistema/clientes";
 import { Carregando, ErroApi, SemBanco, api } from "./financeiro/comum";
@@ -43,17 +43,18 @@ export default function Inicio() {
 
       <InstalarApp />
 
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="grid grid-cols-4 gap-2">
         {[
+          { href: "/sistema/os/nova", nome: "Novo orçamento", icone: FileText, cor: "text-amber-600 bg-amber-50" },
           { href: "/sistema/financeiro?aba=lancar&tipo=despesa", nome: "Saiu dinheiro", icone: ArrowDownCircle, cor: "text-red-600 bg-red-50" },
           { href: "/sistema/financeiro?aba=lancar&tipo=receita", nome: "Entrou dinheiro", icone: ArrowUpCircle, cor: "text-emerald-600 bg-emerald-50" },
           { href: "/sistema/clientes?novo=1", nome: "Novo cliente", icone: UserPlus, cor: "text-[#2B7DE9] bg-blue-50" },
         ].map((a) => (
-          <Link key={a.href} href={a.href} className="cartao flex flex-col items-center gap-2 p-3 text-center active:scale-[0.98]">
+          <Link key={a.href} href={a.href} className="cartao flex flex-col items-center gap-2 px-1.5 py-3 text-center active:scale-[0.98]">
             <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${a.cor}`}>
               <a.icone size={22} />
             </span>
-            <span className="text-xs font-semibold text-slate-700 sm:text-sm">{a.nome}</span>
+            <span className="text-[11px] font-semibold leading-tight text-slate-700 sm:text-sm">{a.nome}</span>
           </Link>
         ))}
       </div>

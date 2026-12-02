@@ -161,10 +161,10 @@ function ItemBarra({ s, ativo }: { s: Secao; ativo: boolean }) {
   return (
     <Link
       href={s.href}
-      className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${ativo ? "text-[#2B7DE9]" : "text-slate-500"}`}
+      className={`flex min-w-0 flex-col items-center gap-1 py-2.5 text-[10.5px] font-medium ${ativo ? "text-[#2B7DE9]" : "text-slate-500"}`}
     >
       <s.icone size={22} strokeWidth={ativo ? 2.4 : 1.8} />
-      {s.curto ?? s.nome}
+      <span className="max-w-full truncate">{s.curto ?? s.nome}</span>
     </Link>
   );
 }
