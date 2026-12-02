@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { banco } from "@/lib/sistema/db";
 import { origemDoLead, soDigitos } from "@/lib/sistema/clientes";
+import { enviarAviso } from "@/lib/sistema/push";
 
 // Recebe uma CÓPIA do lead do pop-up do site (o Make e o WhatsApp continuam iguais).
 // Público, sem login: só cria/atualiza o lead e nunca devolve dados.
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
 
     let [cliente] = await db<{ id: number }[]>`
       select id from clientes where telefone_digitos = ${digitos} order by id limit 1`;
+    const jaEraCliente = Boolean(cliente);
     if (!cliente) {
       [cliente] = await db<{ id: number }[]>`
         insert into clientes (nome, telefone, telefone_digitos, status, origem, origem_detalhe)
@@ -57,6 +59,16 @@ export async function POST(request: Request) {
       values (${cliente.id}, ${nome}, ${digitos}, ${pagina}, ${origem}, ${txt(b.campanha)},
         ${utm.utm_source}, ${utm.utm_medium}, ${utm.utm_campaign}, ${utm.utm_term}, ${utm.utm_content}, ${utm.gclid},
         ${db.json({ local: txt(b.origem), url: txt(b.pagina_origem, 300) })})`;
+    // avisa no celular da equipe (depois de responder, sem atrasar o site)
+    const clienteId = cliente.id;
+    after(() =>
+      enviarAviso(db, {
+        titulo: jaEraCliente ? "Cliente voltou a chamar pelo site" : "Novo lead do site 🔥",
+        corpo: `${nome} · ${origem}${pagina ? ` · ${pagina}` : ""}`,
+        url: `/sistema/clientes/${clienteId}`,
+        tag: `lead-${clienteId}`,
+      }).catch(() => 0),
+    );
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("[leads]", e);

@@ -6,6 +6,7 @@ import { GOOGLE_REVIEWS_URL } from "@/lib/constants";
 import type { Pessoa } from "@/lib/sistema/tipos";
 import { Carregando, Chip, api } from "../financeiro/comum";
 import InstalarApp from "../InstalarApp";
+import Notificacoes from "../Notificacoes";
 
 type Membro = Pessoa & { tecnico: boolean; comissao_pct: number; telefone: string | null };
 
@@ -78,6 +79,8 @@ export default function Equipe() {
           <Check size={15} /> {linkSalvo ? "Salvo!" : "Salvar link"}
         </button>
       </div>
+
+      <Notificacoes />
 
       <div>
         <h2 className="mb-2 font-outfit font-semibold text-slate-900">Aplicativo no celular</h2>

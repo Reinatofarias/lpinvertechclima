@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { banco } from "@/lib/sistema/db";
 import { assinarRecibo, carregarOrdem, paraPublica } from "@/lib/sistema/ordensServidor";
+import { enviarAviso } from "@/lib/sistema/push";
 
 // Link público do cliente: /os/:token
 // Sem login. O token tem 24 caracteres aleatórios; só mostra aquele serviço.
@@ -38,7 +39,9 @@ export async function POST(request: Request, ctx: Ctx) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
   try {
     const db = await banco();
-    const [o] = await db<{ id: number; status: string }[]>`select id, status from ordens where token_publico = ${token}`;
+    const [o] = await db<{ id: number; status: string; cliente: string; tipo: string; valor: number }[]>`
+      select o.id, o.status, c.nome as cliente, o.tipo_servico as tipo, o.valor_total::float8 as valor
+      from ordens o join clientes c on c.id = o.cliente_id where o.token_publico = ${token}`;
     if (!o || o.status === "cancelado") return NextResponse.json({ erro: "Link inválido ou expirado." }, { status: 404 });
 
     if (b.acao === "aprovar") {
@@ -47,11 +50,27 @@ export async function POST(request: Request, ctx: Ctx) {
       await db`update ordens set status = case when agendado_para is null then 'aprovado' else 'agendado' end,
         aprovado_em = now(), aprovado_por_nome = ${nome}, atualizado_em = now()
         where id = ${o.id} and status = 'orcamento'`;
+      after(() =>
+        enviarAviso(db, {
+          titulo: "Orçamento aprovado pelo cliente 👍",
+          corpo: `${o.cliente} aprovou ${o.tipo} (${o.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}). Hora de agendar!`,
+          url: `/sistema/os/${o.id}`,
+          tag: `os-${o.id}`,
+        }).catch(() => 0),
+      );
       return NextResponse.json({ ok: true });
     }
     if (b.acao === "assinar") {
       const msg = await assinarRecibo(db, o.id, nome, b.assinatura, ip);
       if (msg) return NextResponse.json({ erro: msg }, { status: 400 });
+      after(() =>
+        enviarAviso(db, {
+          titulo: "Recibo assinado ✍️",
+          corpo: `${nome} assinou o recibo de ${o.tipo}.`,
+          url: `/sistema/os/${o.id}`,
+          tag: `os-${o.id}`,
+        }).catch(() => 0),
+      );
       return NextResponse.json({ ok: true });
     }
     return NextResponse.json({ erro: "Ação inválida." }, { status: 400 });

@@ -199,6 +199,19 @@ export async function criarEstruturaServicos(db: Sql) {
     )`;
   await db`create index if not exists estoque_mov_idx on estoque_mov (item_id, data)`;
 
+  // Celulares que ativaram as notificações
+  await db`
+    create table if not exists push_inscricoes (
+      id serial primary key,
+      endpoint text not null unique,
+      p256dh text not null,
+      auth text not null,
+      pessoa_id integer references fin_pessoas(id) on delete set null,
+      aparelho text,
+      criado_em timestamptz not null default now(),
+      ultimo_envio timestamptz
+    )`;
+
   // Ligação de lançamentos do financeiro com a OS / contrato
   await db`alter table fin_lancamentos add column if not exists ordem_id integer references ordens(id) on delete set null`;
   await db`alter table fin_lancamentos add column if not exists cliente_id integer references clientes(id) on delete set null`;

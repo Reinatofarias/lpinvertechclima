@@ -7,6 +7,7 @@ import { dinheiro } from "@/lib/sistema/formato";
 import { linkWhatsapp } from "@/lib/sistema/clientes";
 import { Carregando, ErroApi, SemBanco, api } from "./financeiro/comum";
 import InstalarApp from "./InstalarApp";
+import Notificacoes from "./Notificacoes";
 import BlocosExtrasInicio from "./InicioExtras";
 import { SECOES } from "./navegacao";
 
@@ -43,6 +44,7 @@ export default function Inicio() {
       </div>
 
       <InstalarApp />
+      <Notificacoes variante="faixa" />
 
       <div className="grid grid-cols-4 gap-2">
         {[
