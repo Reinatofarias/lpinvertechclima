@@ -3,12 +3,14 @@
 // Funciona tanto no proxy quanto nas rotas (usa só Web Crypto).
 // ============================================
 
+import { MARCA } from "./marca";
+
 export const SESSION_COOKIE = "invertech_sessao";
 export const SESSION_DAYS = 7;
 
 /** Usuário padrão do sistema. Aceita "invertechpalmas" ou "@invertechpalmas". */
-export const USUARIO_PADRAO = "invertechpalmas";
-export const USUARIO_NOME = "Invertech Palmas";
+export const USUARIO_PADRAO = MARCA.usuario;
+export const USUARIO_NOME = MARCA.nome;
 
 export function normalizarUsuario(u: string): string {
   return u.trim().toLowerCase().replace(/^@/, "").replace(/\s+/g, "");
@@ -56,32 +58,79 @@ export function iguais(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function criarToken(): Promise<string> {
+export type Papel = "admin" | "tecnico";
+
+/** Quem está logado. id 0 = login principal da empresa (dono, acesso total). */
+export interface Sessao {
+  id: number;
+  papel: Papel;
+  nome: string;
+  login: string;
+  pessoaId: number | null;
+}
+
+export async function criarToken(s: Sessao): Promise<string> {
   const sec = segredo();
   if (!sec) throw new Error("Senha do sistema não configurada");
-  const payload = { u: USUARIO_PADRAO, exp: Date.now() + SESSION_DAYS * 864e5 };
+  const payload = { ...s, exp: Date.now() + SESSION_DAYS * 864e5 };
   const body = b64url(enc.encode(JSON.stringify(payload)));
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await chave(sec), enc.encode(body)));
   return `${body}.${b64url(sig)}`;
 }
 
-export async function tokenValido(token: string | undefined | null): Promise<boolean> {
-  if (!token) return false;
+/** Lê e confere o cookie de sessão. Não consulta o banco (serve no proxy). */
+export async function lerToken(token: string | undefined | null): Promise<Sessao | null> {
+  if (!token) return null;
   const sec = segredo();
-  if (!sec) return false;
+  if (!sec) return null;
   const [body, sig] = token.split(".");
-  if (!body || !sig) return false;
+  if (!body || !sig) return null;
   try {
-    const ok = await crypto.subtle.verify(
-      "HMAC",
-      await chave(sec),
-      fromB64url(sig) as BufferSource,
-      enc.encode(body),
-    );
-    if (!ok) return false;
-    const payload = JSON.parse(new TextDecoder().decode(fromB64url(body)));
-    return payload.u === USUARIO_PADRAO && typeof payload.exp === "number" && payload.exp > Date.now();
+    const ok = await crypto.subtle.verify("HMAC", await chave(sec), fromB64url(sig) as BufferSource, enc.encode(body));
+    if (!ok) return null;
+    const p = JSON.parse(new TextDecoder().decode(fromB64url(body)));
+    if (typeof p.exp !== "number" || p.exp <= Date.now()) return null;
+    // sessões antigas (antes dos usuários) eram só do login principal
+    if (typeof p.id !== "number") return p.u === USUARIO_PADRAO ? sessaoPrincipal() : null;
+    return { id: p.id, papel: p.papel === "tecnico" ? "tecnico" : "admin", nome: String(p.nome ?? ""), login: String(p.login ?? ""), pessoaId: p.pessoaId ?? null };
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function sessaoPrincipal(): Sessao {
+  return { id: 0, papel: "admin", nome: USUARIO_NOME, login: USUARIO_PADRAO, pessoaId: null };
+}
+
+export async function tokenValido(token: string | undefined | null): Promise<boolean> {
+  return (await lerToken(token)) !== null;
+}
+
+// ---------- O que cada perfil pode abrir ----------
+
+/** Telas e APIs só de administrador. */
+const SO_ADMIN = [
+  "/sistema/financeiro",
+  "/sistema/contratos",
+  "/sistema/resultados",
+  "/sistema/equipe",
+  "/api/fin",
+  "/api/sis/contratos",
+  "/api/sis/resultados",
+  "/api/sis/equipe",
+  "/api/sis/usuarios",
+];
+/** Exceções que o técnico precisa ler (lista de técnicos, mensagens configuradas). */
+const TECNICO_LE = ["/api/fin/cadastros", "/api/sis/config"];
+/** O que o técnico pode excluir. */
+const TECNICO_EXCLUI = ["/api/sis/fotos/", "/api/sis/push"];
+
+export function podeAcessar(papel: Papel, caminho: string, metodo = "GET"): boolean {
+  if (papel === "admin") return true;
+  const dentro = (base: string) => caminho === base || caminho.startsWith(base + "/") || caminho.startsWith(base + "?");
+  if (metodo === "GET" && TECNICO_LE.some(dentro)) return true;
+  if (SO_ADMIN.some(dentro)) return false;
+  if (caminho.startsWith("/api/sis/config") && metodo !== "GET") return false;
+  if (metodo === "DELETE" && !TECNICO_EXCLUI.some((b) => caminho.startsWith(b))) return false;
+  return true;
 }

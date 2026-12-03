@@ -1,5 +1,6 @@
 "use client";
 
+import { Cabecalho } from "../ui";
 import { useEffect, useState } from "react";
 import { ATALHOS, dataBR, dinheiro, periodoAtalho, type Atalho } from "@/lib/sistema/formato";
 import { Carregando, ErroApi, Kpi, SemBanco, Vazio, api } from "../financeiro/comum";
@@ -32,11 +33,7 @@ export default function Resultados() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2B7DE9]">Invertech Palmas</p>
-        <h1 className="font-outfit text-2xl font-bold text-slate-900 sm:text-3xl">Resultados</h1>
-        <p className="text-sm text-slate-500">Serviços, técnicos e de onde vêm os clientes que fecham.</p>
-      </div>
+      <Cabecalho titulo="Resultados" descricao="Serviços, técnicos e de onde vêm os clientes que fecham." />
 
       <div className="flex flex-wrap items-end gap-3">
         <label>
@@ -76,7 +73,7 @@ export default function Resultados() {
       </div>
 
       {erro ? (
-        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>
+        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>
       ) : !d ? (
         <Carregando />
       ) : (
@@ -131,7 +128,7 @@ export default function Resultados() {
 function Tabela({ titulo, explicacao, cab, linhas }: { titulo: string; explicacao?: string; cab: string[]; linhas: string[][] }) {
   return (
     <div className="cartao p-4 sm:p-5">
-      <h2 className="font-outfit font-semibold text-slate-900">{titulo}</h2>
+      <h2 className="text-[15px] font-semibold">{titulo}</h2>
       {explicacao && <p className="text-xs text-slate-500">{explicacao}</p>}
       {linhas.length === 0 ? (
         <Vazio texto="Nada no período." />
@@ -139,7 +136,7 @@ function Tabela({ titulo, explicacao, cab, linhas }: { titulo: string; explicaca
         <div className="mt-2 overflow-x-auto">
           <table className="w-full whitespace-nowrap text-sm">
             <thead>
-              <tr className="text-xs uppercase tracking-wide text-slate-500">
+              <tr className="text-xs text-slate-500">
                 {cab.map((c, i) => (
                   <th key={c} className={`py-2 font-semibold ${i ? "pl-3 text-right" : "pr-3 text-left"}`}>
                     {c}

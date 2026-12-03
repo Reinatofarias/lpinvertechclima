@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import FormOrdem from "@/components/sistema/os/FormOrdem";
 
-export const metadata: Metadata = { title: "Novo orçamento · Sistema Invertech Palmas" };
+export const metadata: Metadata = { title: "Novo orçamento" };
 
 export default async function NovaOrdemPage({
   searchParams,

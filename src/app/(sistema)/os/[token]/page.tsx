@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { MARCA } from "@/lib/sistema/marca";
 import PaginaPublica from "@/components/sistema/os/PaginaPublica";
 
 // Página que o cliente abre pelo link do WhatsApp (orçamento e recibo). Sem login.
 export const metadata: Metadata = {
-  title: "Seu serviço · Invertech Clima",
+  title: { absolute: `Seu serviço · ${MARCA.nome}` },
   robots: { index: false, follow: false },
 };
 

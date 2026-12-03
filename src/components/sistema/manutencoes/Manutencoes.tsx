@@ -1,5 +1,6 @@
 "use client";
 
+import { Cabecalho } from "../ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BellRing, CalendarPlus, Check, ChevronDown, Loader2, MessageCircle, Pencil, RotateCcw, Sparkles, Undo2 } from "lucide-react";
@@ -79,19 +80,18 @@ export default function Manutencoes() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2B7DE9]">Invertech Palmas</p>
-        <h1 className="font-outfit text-2xl font-bold text-slate-900 sm:text-3xl">Manutenções</h1>
-        <p className="text-sm text-slate-500">Clientes que precisam de nova higienização. Toque para lembrar pelo WhatsApp.</p>
-      </div>
+      <Cabecalho
+        titulo="Lembretes de limpeza"
+        descricao="Clientes que precisam de nova higienização. Mande o lembrete pelo WhatsApp com um toque."
+      />
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex gap-1 rounded-xl bg-slate-200/70 p-1">
+        <div className="inline-flex max-w-full gap-0.5 rounded-lg border border-linha bg-white p-0.5">
           {PRAZOS.map((p) => (
             <button
               key={p.dias}
               onClick={() => setDias(p.dias)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${dias === p.dias ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium ${dias === p.dias ? "bg-marca-suave text-marca-tinta" : "text-slate-600"}`}
             >
               {p.nome}
             </button>
@@ -120,12 +120,12 @@ export default function Manutencoes() {
       )}
 
       {erro ? (
-        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>
+        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>
       ) : !dados ? (
         <Carregando />
       ) : (
         <>
-          <Grupo titulo="Atrasadas" cor="text-red-600" itens={grupos.atrasados} modelo={modelo} onMudou={recarregar} />
+          <Grupo titulo="Atrasadas" cor="text-negativo" itens={grupos.atrasados} modelo={modelo} onMudou={recarregar} />
           <Grupo titulo="Vencem esta semana" cor="text-amber-600" itens={grupos.semana} modelo={modelo} onMudou={recarregar} />
           <Grupo titulo="Vencem depois" cor="text-slate-700" itens={grupos.depois} modelo={modelo} onMudou={recarregar} />
 
@@ -200,7 +200,7 @@ function Grupo({
   return (
     <section>
       {titulo && (
-        <h2 className={`mb-2 font-outfit text-lg font-semibold ${cor}`}>
+        <h2 className={`mb-2 text-lg font-semibold ${cor}`}>
           {titulo} <span className="text-sm font-normal text-slate-400">({itens.length})</span>
         </h2>
       )}
@@ -243,14 +243,14 @@ function CartaoLembrete({ c, modelo, onMudou }: { c: ClienteLembrete; modelo: st
     <div className="cartao p-4">
       <div className="flex items-start justify-between gap-3">
         <Link href={`/sistema/clientes/${c.cliente_id}`} className="min-w-0">
-          <p className="truncate font-semibold text-slate-900">{c.cliente_nome}</p>
+          <p className="truncate font-semibold text-tinta">{c.cliente_nome}</p>
           <p className="text-xs text-slate-500">
             {[c.telefone, c.bairro].filter(Boolean).join(" · ")}
           </p>
         </Link>
         <span
           className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
-            atrasado ? "bg-red-50 text-red-600" : "bg-amber-50 text-amber-700"
+            atrasado ? "bg-red-50 text-negativo" : "bg-amber-50 text-alerta"
           }`}
         >
           {atrasado ? "Venceu" : "Vence"} {dataBR(c.proxima).slice(0, 5)}
@@ -266,7 +266,7 @@ function CartaoLembrete({ c, modelo, onMudou }: { c: ClienteLembrete; modelo: st
       </ul>
 
       {c.avisadoEm && (
-        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-emerald-700">
+        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-positivo">
           <BellRing size={13} /> Avisado em {dataBR(c.avisadoEm)}
           <button onClick={desfazer} className="ml-2 inline-flex items-center gap-0.5 text-slate-400 underline">
             <Undo2 size={12} /> desfazer
@@ -294,7 +294,7 @@ function CartaoLembrete({ c, modelo, onMudou }: { c: ClienteLembrete; modelo: st
             target="_blank"
             rel="noopener noreferrer"
             onClick={avisei}
-            className={`flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white ${c.telefone ? "bg-emerald-600" : "pointer-events-none bg-slate-300"}`}
+            className={`btn-primario ${c.telefone ? "" : "pointer-events-none opacity-50"}`}
           >
             <MessageCircle size={18} /> {c.avisadoEm ? "Lembrar de novo" : "Lembrar no WhatsApp"}
           </a>

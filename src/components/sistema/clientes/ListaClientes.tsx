@@ -1,5 +1,8 @@
 "use client";
 
+import { MARCA } from "@/lib/sistema/marca";
+
+import { Cabecalho } from "../ui";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -48,15 +51,15 @@ export default function ListaClientes({ abrirNovo, statusInicial }: { abrirNovo:
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2B7DE9]">Invertech Palmas</p>
-          <h1 className="font-outfit text-2xl font-bold text-slate-900 sm:text-3xl">Clientes e leads</h1>
-        </div>
-        <button onClick={() => setNovo(true)} className="btn-primario">
-          <UserPlus size={16} /> Novo cliente
-        </button>
-      </div>
+      <Cabecalho
+        titulo="Clientes e leads"
+        descricao="Leads chegam sozinhos pelo site. Viram clientes no primeiro serviço concluído."
+        acoes={
+          <button onClick={() => setNovo(true)} className="btn-primario">
+            <UserPlus size={16} /> Novo cliente
+          </button>
+        }
+      />
 
       <div className="relative">
         <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -69,13 +72,13 @@ export default function ListaClientes({ abrirNovo, statusInicial }: { abrirNovo:
       </div>
 
       <div className="-mx-1 flex gap-1 overflow-x-auto px-1">
-        <div className="inline-flex gap-1 rounded-xl bg-slate-200/70 p-1">
+        <div className="inline-flex max-w-full gap-0.5 rounded-lg border border-linha bg-white p-0.5">
           {FILTROS.map((f) => (
             <button
               key={f.id}
               onClick={() => setStatus(f.id)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-                status === f.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                status === f.id ? "bg-marca-suave text-marca-tinta" : "text-slate-600"
               }`}
             >
               {f.nome}
@@ -85,7 +88,7 @@ export default function ListaClientes({ abrirNovo, statusInicial }: { abrirNovo:
       </div>
 
       {erro ? (
-        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>
+        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>
       ) : !dados ? (
         <Carregando />
       ) : dados.length === 0 ? (
@@ -98,8 +101,8 @@ export default function ListaClientes({ abrirNovo, statusInicial }: { abrirNovo:
             <li key={c.id} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
               <Link href={`/sistema/clientes/${c.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                 <span
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold ${
-                    c.status === "lead" ? "bg-amber-50 text-amber-700" : c.status === "perdido" ? "bg-slate-100 text-slate-400" : "bg-blue-50 text-[#2B7DE9]"
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
+                    c.status === "lead" ? "bg-amber-50 text-alerta" : c.status === "perdido" ? "bg-slate-100 text-slate-400" : "bg-marca-suave text-marca"
                   }`}
                 >
                   {c.nome
@@ -111,9 +114,9 @@ export default function ListaClientes({ abrirNovo, statusInicial }: { abrirNovo:
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
-                    <span className="truncate font-semibold text-slate-900">{c.nome}</span>
+                    <span className="truncate font-semibold text-tinta">{c.nome}</span>
                     {c.status === "lead" && (
-                      <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Lead</span>
+                      <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-alerta">Lead</span>
                     )}
                   </span>
                   <span className="block truncate text-xs text-slate-500">
@@ -132,10 +135,10 @@ export default function ListaClientes({ abrirNovo, statusInicial }: { abrirNovo:
               </Link>
               {c.telefone && (
                 <a
-                  href={linkWhatsapp(c.telefone, `Olá, ${c.nome.split(" ")[0]}! Aqui é da Invertech Clima. `)}
+                  href={linkWhatsapp(c.telefone, `Olá, ${c.nome.split(" ")[0]}! Aqui é da ${MARCA.nome}. `)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-positivo"
                   aria-label="WhatsApp"
                 >
                   <MessageCircle size={18} />

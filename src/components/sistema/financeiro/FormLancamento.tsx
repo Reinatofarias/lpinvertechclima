@@ -102,7 +102,7 @@ export default function FormLancamento({
             type="button"
             onClick={() => setF((x) => ({ ...x, tipo: "despesa", categoria_id: "" }))}
             className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-semibold transition ${
-              !entrada ? "border-red-500 bg-red-50 text-red-700" : "border-slate-200 text-slate-500"
+              !entrada ? "border-red-500 bg-red-50 text-negativo" : "border-slate-200 text-slate-500"
             }`}
           >
             <ArrowDownCircle size={18} /> Saída (gasto)
@@ -111,7 +111,7 @@ export default function FormLancamento({
             type="button"
             onClick={() => setF((x) => ({ ...x, tipo: "receita", categoria_id: "" }))}
             className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-semibold transition ${
-              entrada ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-slate-200 text-slate-500"
+              entrada ? "border-emerald-500 bg-emerald-50 text-positivo" : "border-slate-200 text-slate-500"
             }`}
           >
             <ArrowUpCircle size={18} /> Entrada (receita)
@@ -126,7 +126,7 @@ export default function FormLancamento({
               type="button"
               onClick={() => setF((x) => ({ ...x, centro: "empresa", pessoa_id: "" }))}
               className={`rounded-lg border px-3 py-2 text-sm font-medium ${
-                f.centro === "empresa" ? "border-[#2B7DE9] bg-blue-50 text-[#0C2D6B]" : "border-slate-300 text-slate-600"
+                f.centro === "empresa" ? "border-marca bg-marca-suave text-marca-tinta" : "border-slate-300 text-slate-600"
               }`}
             >
               Empresa
@@ -138,7 +138,7 @@ export default function FormLancamento({
                 onClick={() => setF((x) => ({ ...x, centro: "pessoal", pessoa_id: String(p.id) }))}
                 className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                   f.centro === "pessoal" && f.pessoa_id === String(p.id)
-                    ? "border-[#2B7DE9] bg-blue-50 text-[#0C2D6B]"
+                    ? "border-marca bg-marca-suave text-marca-tinta"
                     : "border-slate-300 text-slate-600"
                 }`}
               >
@@ -234,7 +234,7 @@ export default function FormLancamento({
           </label>
         )}
 
-        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</p>}
+        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erro}</p>}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <div>
@@ -250,7 +250,7 @@ export default function FormLancamento({
                   </button>
                 </div>
               ) : (
-                <button type="button" onClick={() => setConfirmarExclusao(true)} className="btn text-red-600 hover:bg-red-50">
+                <button type="button" onClick={() => setConfirmarExclusao(true)} className="btn text-negativo hover:bg-red-50">
                   <Trash2 size={16} /> Excluir
                 </button>
               ))}

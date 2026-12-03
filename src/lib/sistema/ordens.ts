@@ -1,22 +1,23 @@
 // Orçamentos e ordens de serviço: tipos, regras e textos (seguro no navegador).
+import { MARCA } from "./marca";
 
 export const EMPRESA = {
-  nome: "Invertech Clima",
-  cidade: "Palmas - TO",
-  telefone: "(63) 99112-9517",
-  whatsapp: "5563991129517",
-  site: "invertechpalmas.com.br",
+  nome: MARCA.nome,
+  cidade: MARCA.cidade,
+  telefone: MARCA.telefone,
+  whatsapp: MARCA.whatsapp,
+  site: MARCA.site,
 };
 
 export type StatusOrdem = "orcamento" | "aprovado" | "agendado" | "em_andamento" | "concluido" | "cancelado";
 
 export const STATUS: Record<StatusOrdem, { nome: string; cor: string }> = {
-  orcamento: { nome: "Orçamento", cor: "bg-slate-100 text-slate-700" },
-  aprovado: { nome: "Aprovado", cor: "bg-blue-50 text-[#0C2D6B]" },
+  orcamento: { nome: "Orçamento", cor: "selo-neutro" },
+  aprovado: { nome: "Aprovado", cor: "selo-marca" },
   agendado: { nome: "Agendado", cor: "bg-violet-50 text-violet-700" },
-  em_andamento: { nome: "Em andamento", cor: "bg-amber-50 text-amber-700" },
-  concluido: { nome: "Concluído", cor: "bg-emerald-50 text-emerald-700" },
-  cancelado: { nome: "Cancelado", cor: "bg-red-50 text-red-600" },
+  em_andamento: { nome: "Em andamento", cor: "selo-alerta" },
+  concluido: { nome: "Concluído", cor: "selo-positivo" },
+  cancelado: { nome: "Cancelado", cor: "selo-negativo" },
 };
 
 export interface TipoServico {

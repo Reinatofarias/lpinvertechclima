@@ -10,7 +10,7 @@ export default function Configuracoes({ cadastros, onAlterado }: { cadastros: Ca
   return (
     <div className="space-y-6">
     <div className="max-w-xl">
-      <h3 className="mb-2 font-outfit font-semibold text-slate-900">Aplicativo no celular</h3>
+      <h3 className="mb-2 font-semibold text-tinta">Aplicativo no celular</h3>
       <InstalarApp variante="cartao" />
     </div>
     <div className="grid gap-6 lg:grid-cols-3">
@@ -74,7 +74,7 @@ function Lista({
 
   return (
     <div className="cartao p-5">
-      <h3 className="font-outfit font-semibold text-slate-900">{titulo}</h3>
+      <h3 className="text-[15px] font-semibold">{titulo}</h3>
       {descricao && <p className="text-xs text-slate-500 mt-0.5">{descricao}</p>}
       <form
         className="mt-4 flex gap-2"
@@ -88,7 +88,7 @@ function Lista({
           <Plus size={16} />
         </button>
       </form>
-      {erro && <p className="mt-2 text-xs text-red-600">{erro}</p>}
+      {erro && <p className="mt-2 text-xs text-negativo">{erro}</p>}
       <ul className="mt-3 divide-y divide-slate-100">
         {itens.map((i) => (
           <li key={i.id} className="flex items-center gap-2 py-2">

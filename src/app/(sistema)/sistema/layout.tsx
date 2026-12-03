@@ -1,12 +1,15 @@
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { SESSION_COOKIE, USUARIO_NOME, tokenValido } from "@/lib/sistema/auth";
+import { sessaoAtual } from "@/lib/sistema/api";
 import Shell from "@/components/sistema/Shell";
 
 export const dynamic = "force-dynamic";
 
 export default async function SistemaLayout({ children }: { children: React.ReactNode }) {
-  const jar = await cookies();
-  if (!(await tokenValido(jar.get(SESSION_COOKIE)?.value))) redirect("/login");
-  return <Shell usuario={USUARIO_NOME}>{children}</Shell>;
+  const s = await sessaoAtual();
+  if (!s) redirect("/login");
+  return (
+    <Shell usuario={s.nome} login={s.login} papel={s.papel} pessoaId={s.pessoaId}>
+      {children}
+    </Shell>
+  );
 }

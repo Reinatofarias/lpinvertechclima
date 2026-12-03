@@ -1,3 +1,4 @@
+import { MARCA } from "./marca";
 // Lembretes de manutenção: agrupamento por cliente e mensagem do WhatsApp (seguro no navegador).
 import { nomeEquipamento } from "./clientes";
 
@@ -31,7 +32,7 @@ export interface ClienteLembrete {
 }
 
 export const MSG_LEMBRETE_PADRAO =
-  "Olá, {nome}! Aqui é da Invertech Clima ❄️\n\n" +
+  `Olá, {nome}! Aqui é da ${MARCA.nome} ❄️\n\n` +
   "A última higienização {aparelhos} foi em {data}. Já está na hora de fazer a limpeza de novo: " +
   "ar limpo evita mofo, mau cheiro, alergias e deixa a conta de luz mais baixa.\n\n" +
   "Quer que a gente agende um horário para você esta semana?";

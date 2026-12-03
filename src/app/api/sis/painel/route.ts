@@ -1,14 +1,67 @@
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
-import { erroBanco, exigirSessao } from "@/lib/sistema/api";
+import { erroBanco, exigirSessaoCom } from "@/lib/sistema/api";
 
-// GET /api/sis/painel → números da tela inicial
+// GET /api/sis/painel → tela inicial: serviços de hoje, fila do que precisa de atenção, mês e leads recentes
 export async function GET() {
-  const negado = await exigirSessao();
-  if (negado) return negado;
+  const r = await exigirSessaoCom();
+  if ("negado" in r) return r.negado;
+  const tecnico = r.sessao.papel === "tecnico";
+  const minhaPessoa = tecnico ? r.sessao.pessoaId : null;
   try {
     const db = await banco();
-    const [fin] = await db<{ entradas: number; saidas: number; a_pagar: number; a_receber: number }[]>`
+    const hoje = await db`
+      select o.id, o.tipo_servico, o.status, o.agendado_para, o.valor_total::float8 as valor_total,
+        c.id as cliente_id, c.nome as cliente, c.bairro, c.telefone, p.nome as tecnico
+      from ordens o join clientes c on c.id = o.cliente_id left join fin_pessoas p on p.id = o.tecnico_id
+      where o.status <> 'cancelado' ${minhaPessoa ? db`and (o.tecnico_id = ${minhaPessoa} or o.tecnico_id is null)` : db``}
+        and (o.agendado_para at time zone 'America/Araguaina')::date = (now() at time zone 'America/Araguaina')::date
+      order by o.agendado_para`;
+
+    const [f] = await db<
+      {
+        lembrar_atrasados: number;
+        lembrar_semana: number;
+        aprovados_sem_data: number;
+        orcamentos_parados: number;
+        leads_novos: number;
+        pagar_qtd: number;
+        pagar_total: number;
+        receber_qtd: number;
+        receber_total: number;
+        nao_pagos: number;
+        sem_assinatura: number;
+        estoque_baixo: number;
+      }[]
+    >`
+      with d as (select (now() at time zone 'America/Araguaina')::date as hoje),
+      lemb as (
+        select e.cliente_id,
+          min((coalesce(e.ultima_manutencao, e.instalado_em) + make_interval(months => e.intervalo_meses))::date) as prox,
+          bool_and(e.lembrete_enviado_em is not null and e.lembrete_enviado_em >= d.hoje - 15) as avisado
+        from equipamentos e join clientes c on c.id = e.cliente_id, d
+        where e.ativo and c.status <> 'perdido' and coalesce(e.ultima_manutencao, e.instalado_em) is not null
+          and (coalesce(e.ultima_manutencao, e.instalado_em) + make_interval(months => e.intervalo_meses))::date <= d.hoje + 7
+        group by e.cliente_id
+      )
+      select
+        (select count(*)::int from lemb, d where not avisado and prox < d.hoje) as lembrar_atrasados,
+        (select count(*)::int from lemb, d where not avisado and prox >= d.hoje) as lembrar_semana,
+        (select count(*)::int from ordens where status = 'aprovado' and agendado_para is null) as aprovados_sem_data,
+        (select count(*)::int from ordens where status = 'orcamento' and criado_em < now() - interval '3 days'
+          and criado_em > now() - interval '45 days') as orcamentos_parados,
+        (select count(*)::int from clientes where status = 'lead' and criado_em > now() - interval '30 days'
+          and not exists (select 1 from ordens o where o.cliente_id = clientes.id)) as leads_novos,
+        (select count(*)::int from fin_lancamentos, d where tipo = 'despesa' and status = 'pendente' and coalesce(vencimento, data) <= d.hoje) as pagar_qtd,
+        (select coalesce(sum(valor), 0)::float8 from fin_lancamentos, d where tipo = 'despesa' and status = 'pendente' and coalesce(vencimento, data) <= d.hoje) as pagar_total,
+        (select count(*)::int from fin_lancamentos, d where tipo = 'receita' and status = 'pendente' and coalesce(vencimento, data) < d.hoje) as receber_qtd,
+        (select coalesce(sum(valor), 0)::float8 from fin_lancamentos, d where tipo = 'receita' and status = 'pendente' and coalesce(vencimento, data) < d.hoje) as receber_total,
+        (select count(*)::int from ordens where status = 'concluido' and not pago) as nao_pagos,
+        (select count(*)::int from ordens where status = 'concluido' and pago and recibo_assinado_em is null
+          and concluido_em > now() - interval '30 days') as sem_assinatura,
+        (select count(*)::int from estoque_itens where ativo and minimo > 0 and quantidade <= minimo) as estoque_baixo`;
+
+    const [mes] = await db<{ entradas: number; saidas: number; a_pagar: number; a_receber: number }[]>`
       with mes as (select date_trunc('month', (now() at time zone 'America/Araguaina'))::date as ini)
       select
         coalesce(sum(valor) filter (where tipo = 'receita'), 0)::float8 as entradas,
@@ -20,15 +73,99 @@ export async function GET() {
     const [cx] = await db<{ total: number }[]>`
       select coalesce(sum(case when m.tipo = 'resgatar' then -m.valor else m.valor end), 0)::float8 as total
       from fin_caixinha_mov m join fin_caixinhas c on c.id = m.caixinha_id where not c.arquivada`;
-    const [cli] = await db<{ clientes: number; leads: number; leads_semana: number }[]>`
-      select count(*) filter (where status = 'cliente')::int as clientes,
-        count(*) filter (where status = 'lead')::int as leads,
-        count(*) filter (where status = 'lead' and criado_em > now() - interval '7 days')::int as leads_semana
-      from clientes`;
     const leads = await db`
       select id, nome, telefone, origem, criado_em from clientes
       where status = 'lead' order by criado_em desc limit 5`;
-    return NextResponse.json({ financeiro: fin, caixinhas: cx.total, clientes: cli, leads });
+
+    const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const s = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
+    const fila = [
+      f.lembrar_atrasados && {
+        id: "lembrar",
+        tom: "negativo",
+        titulo: `${f.lembrar_atrasados} ${s(f.lembrar_atrasados, "cliente com limpeza atrasada", "clientes com limpeza atrasada")}`,
+        detalhe: f.lembrar_semana ? `e mais ${f.lembrar_semana} vencendo esta semana` : "Mande o lembrete pelo WhatsApp",
+        href: "/sistema/manutencoes",
+        acao: "Avisar",
+      },
+      !f.lembrar_atrasados && f.lembrar_semana && {
+        id: "lembrar",
+        tom: "alerta",
+        titulo: `${f.lembrar_semana} ${s(f.lembrar_semana, "cliente precisa", "clientes precisam")} de limpeza esta semana`,
+        detalhe: "Mande o lembrete pelo WhatsApp",
+        href: "/sistema/manutencoes",
+        acao: "Avisar",
+      },
+      f.pagar_qtd && {
+        id: "pagar",
+        tom: "negativo",
+        titulo: `${f.pagar_qtd} ${s(f.pagar_qtd, "conta para pagar", "contas para pagar")} até hoje`,
+        detalhe: brl(f.pagar_total),
+        href: "/sistema/financeiro?aba=lancamentos",
+        acao: "Ver contas",
+      },
+      f.aprovados_sem_data && {
+        id: "agendar",
+        tom: "alerta",
+        titulo: `${f.aprovados_sem_data} ${s(f.aprovados_sem_data, "serviço aprovado", "serviços aprovados")} sem data`,
+        detalhe: "O cliente já aprovou, falta marcar o dia",
+        href: "/sistema/agenda?aba=abertos",
+        acao: "Agendar",
+      },
+      f.leads_novos && {
+        id: "leads",
+        tom: "alerta",
+        titulo: `${f.leads_novos} ${s(f.leads_novos, "lead esperando", "leads esperando")} orçamento`,
+        detalhe: "Contatos do site sem orçamento feito",
+        href: "/sistema/clientes?status=lead",
+        acao: "Atender",
+      },
+      f.receber_qtd && {
+        id: "receber",
+        tom: "alerta",
+        titulo: `${brl(f.receber_total)} a receber em atraso`,
+        detalhe: `${f.receber_qtd} ${s(f.receber_qtd, "lançamento", "lançamentos")} pendente${f.receber_qtd === 1 ? "" : "s"}`,
+        href: "/sistema/financeiro?aba=lancamentos",
+        acao: "Cobrar",
+      },
+      f.nao_pagos && {
+        id: "naopagos",
+        tom: "alerta",
+        titulo: `${f.nao_pagos} ${s(f.nao_pagos, "serviço concluído", "serviços concluídos")} sem pagamento`,
+        detalhe: "Marque como pago quando receber",
+        href: "/sistema/agenda?aba=todos",
+        acao: "Ver",
+      },
+      f.orcamentos_parados && {
+        id: "orcamentos",
+        tom: "info",
+        titulo: `${f.orcamentos_parados} ${s(f.orcamentos_parados, "orçamento sem resposta", "orçamentos sem resposta")}`,
+        detalhe: "Enviados há mais de 3 dias. Vale chamar o cliente",
+        href: "/sistema/agenda?aba=abertos",
+        acao: "Ver",
+      },
+      f.sem_assinatura && {
+        id: "assinatura",
+        tom: "info",
+        titulo: `${f.sem_assinatura} ${s(f.sem_assinatura, "recibo sem assinatura", "recibos sem assinatura")}`,
+        detalhe: "Reenvie o link para o cliente assinar",
+        href: "/sistema/agenda?aba=todos",
+        acao: "Ver",
+      },
+      f.estoque_baixo && {
+        id: "estoque",
+        tom: "info",
+        titulo: `${f.estoque_baixo} ${s(f.estoque_baixo, "item acabando", "itens acabando")} no estoque`,
+        detalhe: "Abaixo da quantidade mínima",
+        href: "/sistema/estoque",
+        acao: "Ver",
+      },
+    ].filter((x): x is Exclude<typeof x, 0 | false> => Boolean(x))
+      // técnico não vê pendências de dinheiro
+      .filter((x) => !tecnico || !["pagar", "receber"].includes(x.id));
+
+    if (tecnico) return NextResponse.json({ hoje, fila, mes: null, caixinhas: null, leads });
+    return NextResponse.json({ hoje, fila, mes, caixinhas: cx.total, leads });
   } catch (e) {
     return erroBanco(e);
   }

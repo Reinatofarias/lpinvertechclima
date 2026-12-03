@@ -146,7 +146,7 @@ export default function Relatorios({ cadastros, versao }: { cadastros: Cadastros
 
           {meses.length > 1 && (
             <div className="cartao p-5">
-              <h3 className="font-outfit font-semibold text-slate-900">Mês a mês</h3>
+              <h3 className="text-[15px] font-semibold">Mês a mês</h3>
               <div className="mt-4 h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={meses}>
@@ -221,11 +221,11 @@ function Tabela({
 }) {
   return (
     <div className="cartao p-5">
-      <h3 className="font-outfit font-semibold text-slate-900">{titulo}</h3>
+      <h3 className="text-[15px] font-semibold">{titulo}</h3>
       <div className="overflow-x-auto">
       <table className="mt-3 w-full whitespace-nowrap text-sm">
         <thead>
-          <tr className="text-xs uppercase tracking-wide text-slate-500">
+          <tr className="text-xs text-slate-500">
             {cab.map((c, i) => (
               <th key={c} className={`py-2 font-semibold ${i ? "text-right" : "text-left"}`}>
                 {c}
@@ -247,7 +247,7 @@ function Tabela({
         </tbody>
       </table>
       </div>
-      {rodape && <p className="mt-3 text-right text-sm font-semibold text-slate-900">{rodape}</p>}
+      {rodape && <p className="mt-3 text-right text-sm font-semibold text-tinta">{rodape}</p>}
     </div>
   );
 }
@@ -255,7 +255,7 @@ function Tabela({
 function Barras({ titulo, itens, cor }: { titulo: string; itens: Array<{ nome: string; valor: number; pct: number }>; cor: string }) {
   return (
     <div className="cartao p-5">
-      <h3 className="font-outfit font-semibold text-slate-900">{titulo}</h3>
+      <h3 className="text-[15px] font-semibold">{titulo}</h3>
       {!itens.length ? (
         <Vazio texto="Nada no período." />
       ) : (
@@ -264,7 +264,7 @@ function Barras({ titulo, itens, cor }: { titulo: string; itens: Array<{ nome: s
             <li key={c.nome}>
               <div className="flex justify-between text-sm">
                 <span className="text-slate-700">{c.nome}</span>
-                <span className="font-medium text-slate-900">
+                <span className="font-medium text-tinta">
                   {dinheiro(c.valor)} <span className="text-xs text-slate-400">· {Math.round(c.pct * 100)}%</span>
                 </span>
               </div>

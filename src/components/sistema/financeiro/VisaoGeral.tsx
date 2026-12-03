@@ -35,6 +35,7 @@ import {
 } from "@/lib/sistema/formato";
 import {
   COR_ENTRADA,
+  TOOLTIP,
   COR_SAIDA,
   COR_SALDO,
   Carregando,
@@ -105,7 +106,7 @@ export default function VisaoGeral({
           <button onClick={() => setMes(addMeses(mes, -1))} className="btn-secundario px-2" aria-label="Mês anterior">
             <ChevronLeft size={18} />
           </button>
-          <span className="min-w-[170px] text-center font-outfit text-lg font-semibold text-slate-900">
+          <span className="min-w-[170px] text-center text-lg font-semibold text-tinta">
             {rotuloMesLongo(mesISO)}
           </span>
           <button onClick={() => setMes(addMeses(mes, 1))} className="btn-secundario px-2" aria-label="Próximo mês">
@@ -140,29 +141,27 @@ export default function VisaoGeral({
 
           <button
             onClick={onIrCaixinhas}
-            className="flex w-full items-center gap-4 rounded-2xl bg-gradient-to-r from-[#0C2D6B] to-[#2B7DE9] p-4 text-left text-white shadow-sm active:scale-[0.99] sm:p-5"
+            className="cartao flex w-full items-center gap-4 p-4 text-left hover:border-slate-300 sm:p-5"
           >
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
-              <PiggyBank size={24} />
-            </span>
+            <PiggyBank size={20} className="shrink-0 text-slate-400" />
             <span className="min-w-0 flex-1">
-              <span className="block text-xs font-semibold uppercase tracking-wide text-white/70">Guardado nas caixinhas</span>
-              <span className="block font-outfit text-2xl font-bold">{dinheiro(guardadoTotal)}</span>
-              <span className="block text-sm text-white/80">
-                {guardadoMes >= 0 ? "+ " : "– "}
-                {dinheiro(Math.abs(guardadoMes))} neste mês
-              </span>
+              <span className="block text-[13px] font-medium text-slate-500">Guardado nas caixinhas</span>
+              <span className="valor block text-xl font-semibold text-tinta">{dinheiro(guardadoTotal)}</span>
             </span>
-            <ChevronRight size={20} className="shrink-0 text-white/60" />
+            <span className={`valor text-sm font-medium ${guardadoMes >= 0 ? "text-positivo" : "text-negativo"}`}>
+              {guardadoMes >= 0 ? "+" : "–"}
+              {dinheiro(Math.abs(guardadoMes))} no mês
+            </span>
+            <ChevronRight size={18} className="shrink-0 text-slate-400" />
           </button>
 
           <div className="grid gap-6 lg:grid-cols-3">
-            <div className="cartao p-5 lg:col-span-2">
-              <h3 className="font-outfit font-semibold text-slate-900">Entradas x saídas · últimos 12 meses</h3>
+            <div className="cartao p-4 sm:p-5 lg:col-span-2">
+              <h3 className="text-[15px] font-semibold">Entradas x saídas · últimos 12 meses</h3>
               <div className="mt-4 h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={serie} margin={{ left: 0, right: 8, top: 8 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                    <CartesianGrid vertical={false} stroke="#eceff3" />
                     <XAxis dataKey="rotulo" tick={{ fontSize: 12, fill: "#64748b" }} tickLine={false} axisLine={false} />
                     <YAxis
                       tickFormatter={(v) => eixo(Number(v))}
@@ -171,18 +170,18 @@ export default function VisaoGeral({
                       axisLine={false}
                       width={56}
                     />
-                    <Tooltip formatter={(v) => dinheiro(Number(v))} />
-                    <Legend wrapperStyle={{ fontSize: 12 }} />
-                    <Bar dataKey="entradas" name="Entradas" fill={COR_ENTRADA} radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="saidas" name="Saídas" fill={COR_SAIDA} radius={[4, 4, 0, 0]} />
-                    <Line dataKey="saldo" name="Resultado" stroke={COR_SALDO} strokeWidth={2} dot={{ r: 3 }} />
+                    <Tooltip formatter={(v) => dinheiro(Number(v))} contentStyle={TOOLTIP} cursor={{ fill: "#f3f5f7" }} />
+                    <Legend wrapperStyle={{ fontSize: 12, color: "#3a4756" }} iconType="circle" iconSize={8} />
+                    <Bar dataKey="entradas" name="Entradas" fill={COR_ENTRADA} radius={[4, 4, 0, 0]} maxBarSize={18} />
+                    <Bar dataKey="saidas" name="Saídas" fill={COR_SAIDA} radius={[4, 4, 0, 0]} maxBarSize={18} />
+                    <Line dataKey="saldo" name="Resultado" stroke={COR_SALDO} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="cartao p-5">
-              <h3 className="font-outfit font-semibold text-slate-900">Para onde foi o dinheiro</h3>
+            <div className="cartao p-4 sm:p-5">
+              <h3 className="text-[15px] font-semibold">Para onde foi o dinheiro</h3>
               {despesasCat.length === 0 ? (
                 <Vazio texto="Nenhuma saída neste mês." />
               ) : (
@@ -190,12 +189,12 @@ export default function VisaoGeral({
                   <div className="h-44">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie data={despesasCat} dataKey="valor" nameKey="nome" innerRadius={45} outerRadius={75} paddingAngle={2}>
+                        <Pie data={despesasCat} dataKey="valor" nameKey="nome" innerRadius={48} outerRadius={74} paddingAngle={1} stroke="#fff" strokeWidth={2}>
                           {despesasCat.map((_, i) => (
                             <Cell key={i} fill={PALETA[i % PALETA.length]} />
                           ))}
                         </Pie>
-                        <Tooltip formatter={(v) => dinheiro(Number(v))} />
+                        <Tooltip formatter={(v) => dinheiro(Number(v))} contentStyle={TOOLTIP} cursor={{ fill: "#f3f5f7" }} />
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
@@ -204,7 +203,7 @@ export default function VisaoGeral({
                       <li key={c.nome} className="flex items-center gap-2">
                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETA[i % PALETA.length] }} />
                         <span className="flex-1 truncate text-slate-600">{c.nome}</span>
-                        <span className="font-medium text-slate-900">{dinheiro(c.valor)}</span>
+                        <span className="font-medium text-tinta">{dinheiro(c.valor)}</span>
                         <span className="w-10 text-right text-xs text-slate-400">{Math.round(c.pct * 100)}%</span>
                       </li>
                     ))}
@@ -215,15 +214,15 @@ export default function VisaoGeral({
           </div>
 
           <div className="grid gap-6 lg:grid-cols-2">
-            <div className="cartao p-5">
-              <h3 className="font-outfit font-semibold text-slate-900">Por centro no mês</h3>
+            <div className="cartao p-4 sm:p-5">
+              <h3 className="text-[15px] font-semibold">Por centro no mês</h3>
               {porCentro.length === 0 ? (
                 <Vazio texto="Sem lançamentos neste mês." />
               ) : (
                 <div className="-mx-1 overflow-x-auto px-1">
                 <table className="mt-3 w-full whitespace-nowrap text-sm">
                   <thead>
-                    <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
+                    <tr className="text-left text-xs text-slate-500">
                       <th className="py-2 pr-3 font-semibold">Centro</th>
                       <th className="py-2 text-right font-semibold">Entradas</th>
                       <th className="py-2 text-right font-semibold">Saídas</th>
@@ -234,9 +233,9 @@ export default function VisaoGeral({
                     {porCentro.map((g) => (
                       <tr key={g.nome} className="border-t border-slate-100">
                         <td className="py-2.5 pr-3 font-medium text-slate-800">{g.nome}</td>
-                        <td className="py-2.5 pl-3 text-right text-emerald-600">{dinheiro(g.entradas)}</td>
-                        <td className="py-2.5 pl-3 text-right text-red-600">{dinheiro(g.saidas)}</td>
-                        <td className={`py-2.5 pl-3 text-right font-semibold ${g.saldo >= 0 ? "text-slate-900" : "text-red-600"}`}>
+                        <td className="py-2.5 pl-3 text-right text-positivo">{dinheiro(g.entradas)}</td>
+                        <td className="py-2.5 pl-3 text-right text-negativo">{dinheiro(g.saidas)}</td>
+                        <td className={`py-2.5 pl-3 text-right font-semibold ${g.saldo >= 0 ? "text-tinta" : "text-negativo"}`}>
                           {dinheiro(g.saldo)}
                         </td>
                       </tr>
@@ -247,10 +246,10 @@ export default function VisaoGeral({
               )}
             </div>
 
-            <div className="cartao p-5">
-              <h3 className="font-outfit font-semibold text-slate-900">Contas pendentes até o fim do mês</h3>
+            <div className="cartao p-4 sm:p-5">
+              <h3 className="text-[15px] font-semibold">Contas pendentes até o fim do mês</h3>
               {pendentes.length === 0 ? (
-                <Vazio texto="Nada pendente. 👍" />
+                <Vazio texto="Nenhuma conta pendente até o fim do mês." />
               ) : (
                 <ul className="mt-3 divide-y divide-slate-100">
                   {pendentes.map((l) => {
@@ -260,11 +259,11 @@ export default function VisaoGeral({
                       <li key={l.id} className="flex items-center gap-3 py-2.5">
                         <button onClick={() => setEditar(l)} className="min-w-0 flex-1 text-left">
                           <p className="truncate text-sm font-medium text-slate-800">{l.descricao}</p>
-                          <p className={`text-xs ${atrasado ? "font-semibold text-red-600" : "text-slate-500"}`}>
+                          <p className={`text-xs ${atrasado ? "font-semibold text-negativo" : "text-slate-500"}`}>
                             {atrasado ? "Venceu" : "Vence"} {dataBR(venc)} · {nomeCentro(l)}
                           </p>
                         </button>
-                        <span className={`text-sm font-semibold ${l.tipo === "receita" ? "text-emerald-600" : "text-red-600"}`}>
+                        <span className={`text-sm font-semibold ${l.tipo === "receita" ? "text-positivo" : "text-negativo"}`}>
                           {l.tipo === "receita" ? "+" : "-"}
                           {dinheiro(l.valor)}
                         </span>

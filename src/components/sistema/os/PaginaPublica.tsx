@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CalendarClock, CheckCircle2, Download, Loader2, MessageCircle, ShieldCheck, Snowflake } from "lucide-react";
-import Logo from "@/components/ui/Logo";
+import MarcaLogo from "../MarcaLogo";
 import { EMPRESA, totalItens, type OrdemPublica } from "@/lib/sistema/ordens";
 import { gerarPdfOrdem } from "@/lib/sistema/osPdf";
 import Assinatura from "./Assinatura";
@@ -73,12 +73,12 @@ export default function PaginaPublica({ token }: { token: string }) {
   )}`;
 
   return (
-    <div className="min-h-screen bg-slate-100">
-      <header className="bg-[#0A1628] px-4 py-4" style={{ paddingTop: "calc(1rem + env(safe-area-inset-top))" }}>
+    <div className="min-h-dvh">
+      <header className="border-b border-linha bg-white px-4 py-3" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
         <div className="mx-auto flex max-w-xl items-center justify-between">
-          <Logo isDarkBg width={140} height={39} />
-          <a href={zap} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 rounded-full bg-emerald-500 px-3 py-1.5 text-sm font-semibold text-white">
-            <MessageCircle size={16} /> Falar conosco
+          <MarcaLogo altura={36} />
+          <a href={zap} target="_blank" rel="noopener noreferrer" className="btn-secundario min-h-9">
+            <MessageCircle size={16} className="text-positivo" /> Falar conosco
           </a>
         </div>
       </header>
@@ -94,19 +94,19 @@ export default function PaginaPublica({ token }: { token: string }) {
           <>
             {/* Situação */}
             <div className="cartao p-5">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#2B7DE9]">
+              <p className="text-xs font-semibold text-marca">
                 {o.status === "concluido" ? "Recibo de serviço" : "Orçamento"} nº {String(o.numero).padStart(5, "0")}
               </p>
-              <h1 className="mt-1 font-outfit text-2xl font-bold text-slate-900">{o.tipo_servico}</h1>
+              <h1 className="mt-1 text-2xl font-semibold text-tinta">{o.tipo_servico}</h1>
               <p className="text-sm text-slate-500">
                 {o.cliente_nome}
                 {o.endereco ? ` · ${o.endereco}` : ""}
               </p>
-              <p className="mt-4 font-outfit text-4xl font-bold text-slate-900">{brl(o.valor_total)}</p>
+              <p className="mt-4 text-4xl font-semibold text-tinta">{brl(o.valor_total)}</p>
 
               {o.status === "orcamento" && <p className="mt-1 text-sm text-slate-500">Válido por {o.validade_dias} dias a partir de {dataBR(o.criado_em)}</p>}
               {(o.status === "aprovado" || o.status === "agendado" || o.status === "em_andamento") && (
-                <p className="mt-3 flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-sm text-[#0C2D6B]">
+                <p className="mt-3 flex items-center gap-2 rounded-lg bg-marca-suave px-3 py-2 text-sm text-marca-tinta">
                   <CalendarClock size={16} />
                   {o.status === "em_andamento"
                     ? "Serviço em andamento."
@@ -124,7 +124,7 @@ export default function PaginaPublica({ token }: { token: string }) {
 
             {/* Itens */}
             <div className="cartao p-5">
-              <h2 className="font-outfit font-semibold text-slate-900">O que está incluso</h2>
+              <h2 className="text-[15px] font-semibold">O que está incluso</h2>
               <ul className="mt-3 divide-y divide-slate-100 text-sm">
                 {o.itens.map((i, k) => (
                   <li key={k} className="flex justify-between gap-3 py-2">
@@ -132,16 +132,16 @@ export default function PaginaPublica({ token }: { token: string }) {
                       {i.qtd !== 1 && <b>{String(i.qtd).replace(".", ",")}× </b>}
                       {i.descricao}
                     </span>
-                    <span className="shrink-0 font-medium text-slate-900">{brl(i.qtd * i.valor_unit)}</span>
+                    <span className="shrink-0 font-medium text-tinta">{brl(i.qtd * i.valor_unit)}</span>
                   </li>
                 ))}
                 {o.desconto > 0 && (
-                  <li className="flex justify-between py-2 text-emerald-700">
+                  <li className="flex justify-between py-2 text-positivo">
                     <span>Desconto</span>
                     <span>– {brl(o.desconto)}</span>
                   </li>
                 )}
-                <li className="flex justify-between pt-3 font-bold text-slate-900">
+                <li className="flex justify-between pt-3 font-semibold text-tinta">
                   <span>Total</span>
                   <span>{brl(o.valor_total)}</span>
                 </li>
@@ -151,7 +151,7 @@ export default function PaginaPublica({ token }: { token: string }) {
                 <div className="mt-4 space-y-1">
                   {o.equipamentos.map((e, k) => (
                     <p key={k} className="flex items-center gap-2 text-sm text-slate-600">
-                      <Snowflake size={14} className="text-[#2B7DE9]" /> {e}
+                      <Snowflake size={14} className="text-marca" /> {e}
                     </p>
                   ))}
                 </div>
@@ -166,7 +166,7 @@ export default function PaginaPublica({ token }: { token: string }) {
             {/* Checklist e fotos (depois de feito) */}
             {o.status === "concluido" && o.checklist.some((c) => c.feito) && (
               <div className="cartao p-5">
-                <h2 className="font-outfit font-semibold text-slate-900">Serviço realizado</h2>
+                <h2 className="text-[15px] font-semibold">Serviço realizado</h2>
                 <ul className="mt-2 grid gap-1.5 text-sm sm:grid-cols-2">
                   {o.checklist
                     .filter((c) => c.feito)
@@ -180,11 +180,11 @@ export default function PaginaPublica({ token }: { token: string }) {
             )}
             {o.fotos.length > 0 && o.status === "concluido" && (
               <div className="cartao p-5">
-                <h2 className="font-outfit font-semibold text-slate-900">Fotos do serviço</h2>
+                <h2 className="text-[15px] font-semibold">Fotos do serviço</h2>
                 {(["antes", "depois"] as const).map((et) =>
                   o.fotos.some((f) => f.etapa === et) ? (
                     <div key={et} className="mt-3">
-                      <p className="text-xs font-semibold uppercase text-slate-500">{et === "antes" ? "Antes" : "Depois"}</p>
+                      <p className="text-xs font-medium text-slate-500">{et === "antes" ? "Antes" : "Depois"}</p>
                       <div className="mt-1.5 grid grid-cols-3 gap-2">
                         {o.fotos
                           .filter((f) => f.etapa === et)
@@ -204,27 +204,27 @@ export default function PaginaPublica({ token }: { token: string }) {
             {/* Ação do cliente */}
             {o.status === "orcamento" && (
               <div className="cartao space-y-3 p-5">
-                <h2 className="font-outfit text-lg font-semibold text-slate-900">Aprovar orçamento</h2>
+                <h2 className="text-lg font-semibold text-tinta">Aprovar orçamento</h2>
                 <label className="block">
                   <span className="rotulo">Seu nome</span>
                   <input className="campo py-3" value={nome} onChange={(e) => setNome(e.target.value)} />
                 </label>
-                {msg && <p className="text-sm text-red-600">{msg}</p>}
-                <button onClick={() => enviar("aprovar")} disabled={enviando} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2B7DE9] py-4 text-lg font-bold text-white disabled:opacity-60">
+                {msg && <p className="text-sm text-negativo">{msg}</p>}
+                <button onClick={() => enviar("aprovar")} disabled={enviando} className="flex w-full items-center justify-center gap-2 rounded-xl bg-marca py-4 text-lg font-semibold text-white disabled:opacity-60">
                   {enviando && <Loader2 size={20} className="animate-spin" />} Aprovar orçamento
                 </button>
                 <p className="text-center text-xs text-slate-400">Depois de aprovar, a gente combina o melhor dia com você.</p>
               </div>
             )}
             {o.aprovado_em && o.status !== "concluido" && (
-              <p className="text-center text-sm text-emerald-700">
-                ✔ Orçamento aprovado{o.aprovado_por_nome ? ` por ${o.aprovado_por_nome}` : ""} em {dataBR(o.aprovado_em)}
+              <p className="text-center text-sm text-positivo">
+                Orçamento aprovado{o.aprovado_por_nome ? ` por ${o.aprovado_por_nome}` : ""} em {dataBR(o.aprovado_em)}
               </p>
             )}
 
             {o.status === "concluido" && !o.pago && (
               <div className="cartao p-5 text-center">
-                <p className="font-semibold text-slate-900">Pagamento pendente</p>
+                <p className="font-semibold text-tinta">Pagamento pendente</p>
                 <p className="mt-1 text-sm text-slate-500">Assim que o pagamento for confirmado, o recibo fica disponível para assinatura.</p>
               </div>
             )}
@@ -232,7 +232,7 @@ export default function PaginaPublica({ token }: { token: string }) {
             {o.status === "concluido" && o.pago && !o.recibo_assinado_em && (
               <div className="cartao space-y-4 p-5">
                 <div>
-                  <h2 className="font-outfit text-lg font-semibold text-slate-900">Assinar recibo</h2>
+                  <h2 className="text-lg font-semibold text-tinta">Assinar recibo</h2>
                   <p className="text-sm text-slate-500">Confira os dados acima e assine para confirmar.</p>
                 </div>
                 <label className="block">
@@ -245,8 +245,8 @@ export default function PaginaPublica({ token }: { token: string }) {
                   Confirmo que o serviço de {o.tipo_servico.toLowerCase()} foi realizado
                   {o.valor_total > 0 ? ` e que paguei ${brl(o.valor_total)}${o.forma_pagamento ? ` (${o.forma_pagamento})` : ""}` : ""}.
                 </label>
-                {msg && <p className="text-sm text-red-600">{msg}</p>}
-                <button onClick={() => enviar("assinar")} disabled={enviando} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-4 text-lg font-bold text-white disabled:opacity-60">
+                {msg && <p className="text-sm text-negativo">{msg}</p>}
+                <button onClick={() => enviar("assinar")} disabled={enviando} className="btn-primario min-h-12 w-full text-base">
                   {enviando && <Loader2 size={20} className="animate-spin" />} Assinar recibo
                 </button>
               </div>
@@ -254,8 +254,8 @@ export default function PaginaPublica({ token }: { token: string }) {
 
             {o.recibo_assinado_em && (
               <div className="cartao p-5 text-center">
-                <CheckCircle2 size={36} className="mx-auto text-emerald-500" />
-                <p className="mt-2 font-outfit text-lg font-semibold text-slate-900">Recibo assinado</p>
+                <CheckCircle2 size={28} className="mx-auto text-positivo" />
+                <p className="mt-2 text-lg font-semibold text-tinta">Recibo assinado</p>
                 <p className="text-sm text-slate-500">
                   por {o.recibo_assinado_por} em {new Date(o.recibo_assinado_em).toLocaleString("pt-BR")}
                 </p>

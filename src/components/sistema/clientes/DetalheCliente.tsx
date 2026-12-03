@@ -1,5 +1,8 @@
 "use client";
 
+import { useSessao } from "../sessao";
+import { MARCA } from "@/lib/sistema/marca";
+
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -50,6 +53,7 @@ interface Dados {
 }
 
 export default function DetalheCliente({ id }: { id: number }) {
+  const { admin } = useSessao();
   const router = useRouter();
   const [d, setD] = useState<Dados | null>(null);
   const [erro, setErro] = useState<ErroApi | null>(null);
@@ -70,7 +74,7 @@ export default function DetalheCliente({ id }: { id: number }) {
     };
   }, [id, rodada]);
 
-  if (erro) return <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>;
+  if (erro) return <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>;
   if (!d) return <Carregando />;
   const c = d.cliente;
   const hoje = hojeISO();
@@ -105,10 +109,10 @@ export default function DetalheCliente({ id }: { id: number }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-outfit text-2xl font-bold text-slate-900">{c.nome}</h1>
-              {c.status === "lead" && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">Lead</span>}
+              <h1 className="text-2xl font-semibold text-tinta">{c.nome}</h1>
+              {c.status === "lead" && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-alerta">Lead</span>}
               {c.status === "perdido" && <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-500">Perdido</span>}
-              {c.tipo === "pj" && <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-[#0C2D6B]">Empresa</span>}
+              {c.tipo === "pj" && <span className="selo selo-marca">Empresa</span>}
             </div>
             <p className="mt-1 text-sm text-slate-500">
               {[c.telefone, c.origem ? `veio por ${c.origem}` : null, `desde ${dataBR(c.criado_em.slice(0, 10))}`].filter(Boolean).join(" · ")}
@@ -131,25 +135,25 @@ export default function DetalheCliente({ id }: { id: number }) {
           </p>
         )}
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-4 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
           <a
-            href={linkWhatsapp(c.telefone, `Olá, ${primeiroNome}! Aqui é da Invertech Clima. `)}
+            href={linkWhatsapp(c.telefone, `Olá, ${primeiroNome}! Aqui é da ${MARCA.nome}. `)}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex flex-col items-center gap-1 rounded-xl bg-emerald-50 py-2.5 text-xs font-semibold text-emerald-700"
+            className="btn-secundario"
           >
-            <MessageCircle size={20} /> WhatsApp
+            <MessageCircle size={16} className="text-positivo" /> WhatsApp
           </a>
-          <a href={c.telefone ? `tel:${c.telefone.replace(/\D/g, "")}` : undefined} className="flex flex-col items-center gap-1 rounded-xl bg-blue-50 py-2.5 text-xs font-semibold text-[#0C2D6B]">
-            <Phone size={20} /> Ligar
+          <a href={c.telefone ? `tel:${c.telefone.replace(/\D/g, "")}` : undefined} className="btn-secundario">
+            <Phone size={16} className="text-slate-500" /> Ligar
           </a>
           <a
             href={enderecoCompleto ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(enderecoCompleto)}` : undefined}
             target="_blank"
             rel="noopener noreferrer"
-            className={`flex flex-col items-center gap-1 rounded-xl py-2.5 text-xs font-semibold ${enderecoCompleto ? "bg-slate-100 text-slate-700" : "bg-slate-50 text-slate-300"}`}
+            className={`btn-secundario ${enderecoCompleto ? "" : "pointer-events-none opacity-50"}`}
           >
-            <MapPin size={20} /> Mapa
+            <MapPin size={16} className="text-slate-500" /> Mapa
           </a>
         </div>
 
@@ -164,8 +168,8 @@ export default function DetalheCliente({ id }: { id: number }) {
       {/* Equipamentos */}
       <div className="cartao p-5">
         <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-2 font-outfit text-lg font-semibold text-slate-900">
-            <Snowflake size={18} className="text-[#2B7DE9]" /> Equipamentos
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-tinta">
+            <Snowflake size={16} className="text-slate-400" /> Aparelhos
           </h2>
           <button onClick={() => setEquip("novo")} className="btn-secundario px-3 py-1.5">
             <Plus size={15} /> Adicionar
@@ -184,12 +188,12 @@ export default function DetalheCliente({ id }: { id: number }) {
                     onClick={() => setEquip(e)}
                     className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${e.ativo ? "border-slate-200" : "border-dashed border-slate-200 opacity-50"}`}
                   >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#2B7DE9]">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-linha text-slate-500">
                       <Snowflake size={18} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium text-slate-800">{nomeEquipamento(e)}</span>
-                      <span className={`flex items-center gap-1 text-xs ${vencida ? "font-semibold text-red-600" : "text-slate-500"}`}>
+                      <span className={`flex items-center gap-1 text-xs ${vencida ? "font-semibold text-negativo" : "text-slate-500"}`}>
                         <CalendarClock size={12} />
                         {prox
                           ? `${vencida ? "Manutenção vencida desde" : "Próxima manutenção"} ${dataBR(prox)}`
@@ -210,7 +214,7 @@ export default function DetalheCliente({ id }: { id: number }) {
       {/* Contratos */}
       {d.contratos.length > 0 && (
         <div className="cartao p-5">
-          <h2 className="font-outfit text-lg font-semibold text-slate-900">Contratos</h2>
+          <h2 className="text-lg font-semibold text-tinta">Contratos</h2>
           <ul className="mt-2 space-y-1 text-sm">
             {d.contratos.map((k) => (
               <li key={k.id} className="flex justify-between">
@@ -225,7 +229,7 @@ export default function DetalheCliente({ id }: { id: number }) {
       {/* Contatos pelo site */}
       {d.contatos.length > 0 && (
         <div className="cartao p-5">
-          <h2 className="font-outfit text-lg font-semibold text-slate-900">Contatos pelo site</h2>
+          <h2 className="text-lg font-semibold text-tinta">Contatos pelo site</h2>
           <ul className="mt-2 divide-y divide-slate-100 text-sm">
             {d.contatos.map((k) => (
               <li key={k.id} className="py-2">
@@ -245,12 +249,12 @@ export default function DetalheCliente({ id }: { id: number }) {
         </div>
       )}
 
-      {erroAcao && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erroAcao}</p>}
-      <div className="text-center">
+      {erroAcao && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erroAcao}</p>}
+      <div className="text-center" hidden={!admin}>
         {confirmarExcluir ? (
           <span className="flex flex-wrap items-center gap-2">
             {(d.ordens.length > 0 || d.contratos.length > 0) && (
-              <span className="text-xs text-red-700">
+              <span className="text-xs text-negativo">
                 Apaga junto {d.ordens.length} serviço(s), {d.contratos.length} contrato(s), os aparelhos e as entradas deles no Financeiro.
               </span>
             )}
@@ -262,7 +266,7 @@ export default function DetalheCliente({ id }: { id: number }) {
             </button>
           </span>
         ) : (
-          <button onClick={() => setConfirmarExcluir(true)} className="inline-flex items-center gap-1 text-sm text-slate-400 hover:text-red-600">
+          <button onClick={() => setConfirmarExcluir(true)} className="inline-flex items-center gap-1 text-sm text-slate-400 hover:text-negativo">
             <Trash2 size={14} /> Excluir cadastro
           </button>
         )}

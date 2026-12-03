@@ -199,6 +199,20 @@ export async function criarEstruturaServicos(db: Sql) {
     )`;
   await db`create index if not exists estoque_mov_idx on estoque_mov (item_id, data)`;
 
+  // Usuários com login próprio (técnicos e administradores)
+  await db`
+    create table if not exists usuarios (
+      id serial primary key,
+      login text not null unique,
+      nome text not null,
+      senha_hash text not null,
+      papel text not null default 'tecnico' check (papel in ('admin','tecnico')),
+      pessoa_id integer references fin_pessoas(id) on delete set null,
+      ativo boolean not null default true,
+      criado_em timestamptz not null default now(),
+      ultimo_acesso timestamptz
+    )`;
+
   // Celulares que ativaram as notificações
   await db`
     create table if not exists push_inscricoes (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSessao } from "../sessao";
 import { useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
 import { BTUS, TIPOS_EQUIPAMENTO, type Equipamento } from "@/lib/sistema/clientes";
@@ -19,6 +20,7 @@ export default function FormEquipamento({
   onFechar: () => void;
   onSalvo: () => void;
 }) {
+  const { admin } = useSessao();
   const [f, setF] = useState(() => ({
     tipo: equipamento?.tipo ?? "Split",
     marca: equipamento?.marca ?? "",
@@ -160,16 +162,16 @@ export default function FormEquipamento({
           </div>
         )}
 
-        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</p>}
+        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erro}</p>}
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-          {equipamento ? (
+          {equipamento && admin ? (
             confirmar ? (
               <button type="button" onClick={excluir} className="btn-perigo">
                 Confirmar exclusão
               </button>
             ) : (
-              <button type="button" onClick={() => setConfirmar(true)} className="btn text-red-600 hover:bg-red-50">
+              <button type="button" onClick={() => setConfirmar(true)} className="btn text-negativo hover:bg-red-50">
                 <Trash2 size={15} /> Excluir
               </button>
             )

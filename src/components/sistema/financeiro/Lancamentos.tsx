@@ -88,7 +88,7 @@ export default function Lancamentos({
           <button
             type="button"
             onClick={() => setVerFiltros(!verFiltros)}
-            className={`btn-secundario md:hidden ${verFiltros ? "border-[#2B7DE9] text-[#0C2D6B]" : ""}`}
+            className={`btn-secundario md:hidden ${verFiltros ? "border-marca text-marca-tinta" : ""}`}
           >
             <SlidersHorizontal size={16} /> Filtros
           </button>
@@ -159,15 +159,15 @@ export default function Lancamentos({
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-sm">
-        <Resumo nome="Entradas" valor={dinheiro(t.entradas)} cor="text-emerald-600" />
-        <Resumo nome="Saídas" valor={dinheiro(t.saidas)} cor="text-red-600" />
-        <Resumo nome="Resultado" valor={dinheiro(t.saldo)} cor={t.saldo >= 0 ? "text-[#2B7DE9]" : "text-red-600"} />
-        <Resumo nome="Lançamentos" valor={String(t.qtd)} cor="text-slate-900" />
+        <Resumo nome="Entradas" valor={dinheiro(t.entradas)} cor="text-positivo" />
+        <Resumo nome="Saídas" valor={dinheiro(t.saidas)} cor="text-negativo" />
+        <Resumo nome="Resultado" valor={dinheiro(t.saldo)} cor={t.saldo >= 0 ? "text-marca" : "text-negativo"} />
+        <Resumo nome="Lançamentos" valor={String(t.qtd)} cor="text-tinta" />
       </div>
 
       <div className="cartao overflow-hidden">
         {erro ? (
-          <p className="p-6 text-sm text-red-700">{erro.message}</p>
+          <p className="p-6 text-sm text-negativo">{erro.message}</p>
         ) : carregando && dados.length === 0 ? (
           <Carregando />
         ) : dados.length === 0 ? (
@@ -181,7 +181,7 @@ export default function Lancamentos({
           </ul>
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+              <thead className="bg-slate-50 text-left text-xs text-slate-500">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Data</th>
                   <th className="px-4 py-3 font-semibold">Descrição</th>
@@ -205,7 +205,7 @@ export default function Lancamentos({
                     <td className="px-4 py-3 hidden md:table-cell">
                       <span
                         className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${
-                          l.centro === "empresa" ? "bg-blue-50 text-[#0C2D6B]" : "bg-violet-50 text-violet-700"
+                          l.centro === "empresa" ? "bg-marca-suave text-marca-tinta" : "bg-violet-50 text-violet-700"
                         }`}
                       >
                         {nomeCentro(l)}
@@ -215,7 +215,7 @@ export default function Lancamentos({
                     <td className="px-4 py-3 hidden lg:table-cell text-slate-600">{l.lancado_por_nome ?? "—"}</td>
                     <td
                       className={`px-4 py-3 text-right font-semibold whitespace-nowrap ${
-                        l.tipo === "receita" ? "text-emerald-600" : "text-red-600"
+                        l.tipo === "receita" ? "text-positivo" : "text-negativo"
                       }`}
                     >
                       {l.tipo === "receita" ? "+ " : "- "}
@@ -226,7 +226,7 @@ export default function Lancamentos({
                         onClick={() => alternarStatus(l)}
                         title="Clique para mudar"
                         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
-                          l.status === "pago" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
+                          l.status === "pago" ? "bg-emerald-50 text-positivo" : "bg-amber-50 text-alerta"
                         }`}
                       >
                         {l.status === "pago" ? <CheckCircle2 size={13} /> : <Circle size={13} />}
@@ -266,7 +266,7 @@ function Resumo({ nome, valor, cor }: { nome: string; valor: string; cor: string
   return (
     <div className="cartao px-4 py-3">
       <p className="text-xs text-slate-500">{nome}</p>
-      <p className={`font-outfit text-lg font-bold ${cor}`}>{valor}</p>
+      <p className={`text-lg font-semibold ${cor}`}>{valor}</p>
     </div>
   );
 }

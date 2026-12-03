@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BarChart3, FileText, LayoutDashboard, ListChecks, PiggyBank, Plus, PlusCircle, Settings } from "lucide-react";
+import { ArrowDownCircle, ArrowUpCircle, BarChart3, FileText, LayoutDashboard, ListChecks, PiggyBank, PlusCircle, Settings } from "lucide-react";
+import { Abas, Cabecalho } from "../ui";
 import { Carregando, ErroApi, SemBanco, api, type Cadastros } from "./comum";
 import VisaoGeral from "./VisaoGeral";
 import Lancamentos from "./Lancamentos";
@@ -18,7 +19,7 @@ const ABAS: Array<{ id: Aba; nome: string; icone: typeof BarChart3 }> = [
   { id: "lancamentos", nome: "Lançamentos", icone: ListChecks },
   { id: "caixinhas", nome: "Caixinhas", icone: PiggyBank },
   { id: "relatorios", nome: "Relatórios", icone: FileText },
-  { id: "config", nome: "Cadastros", icone: Settings },
+  { id: "config", nome: "Categorias e pessoas", icone: Settings },
 ];
 
 export default function Financeiro({
@@ -65,52 +66,36 @@ export default function Financeiro({
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-5 lg:mb-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2B7DE9]">Invertech Palmas</p>
-          <h1 className="font-outfit text-2xl sm:text-3xl font-bold text-slate-900">
-            Financeiro
-          </h1>
-          <p className="text-sm text-slate-500">
-            {aba === "lancar"
-              ? "Entrada ou saída da empresa ou pessoal."
-              : aba === "caixinhas"
-                ? "Quanto dinheiro fica guardado, por objetivo."
-                : "Empresa e gastos pessoais em um só lugar."}
-          </p>
-        </div>
-        {cadastros && (
-          <div className="hidden gap-2 lg:flex">
-            <button onClick={() => setNovo("receita")} className="btn border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100">
-              <Plus size={16} /> Entrada
-            </button>
-            <button onClick={() => setNovo("despesa")} className="btn-primario">
-              <Plus size={16} /> Saída
-            </button>
-          </div>
-        )}
-      </div>
+      <Cabecalho
+        titulo="Financeiro"
+        descricao={
+          aba === "lancar"
+            ? "Registre o que entrou ou saiu, da empresa ou pessoal."
+            : aba === "caixinhas"
+              ? "Dinheiro separado por objetivo."
+              : "Empresa e gastos pessoais em um só lugar."
+        }
+        acoes={
+          cadastros && (
+            <div className="hidden gap-2 sm:flex">
+              <button onClick={() => setNovo("receita")} className="btn-secundario">
+                <ArrowUpCircle size={16} className="text-positivo" /> Entrada
+              </button>
+              <button onClick={() => setNovo("despesa")} className="btn-secundario">
+                <ArrowDownCircle size={16} className="text-negativo" /> Saída
+              </button>
+            </div>
+          )
+        }
+      />
 
-      <div className="-mx-4 mb-5 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0 lg:mb-6">
-        {ABAS.map((a) => (
-          <button
-            key={a.id}
-            onClick={() => irPara(a.id)}
-            className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 sm:px-4 text-sm font-semibold transition ${
-              aba === a.id ? "border-[#2B7DE9] text-[#0C2D6B]" : "border-transparent text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            <a.icone size={16} />
-            {a.nome}
-          </button>
-        ))}
-      </div>
+      <Abas abas={ABAS} ativa={aba} onChange={irPara} />
 
       {erro ? (
         erro.codigo === "SEM_BANCO" ? (
           <SemBanco />
         ) : (
-          <div className="cartao p-6 text-sm text-red-700">
+          <div className="cartao p-6 text-sm text-negativo">
             {erro.message}{" "}
             <button onClick={carregarCadastros} className="ml-2 underline">
               Tentar de novo

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Financeiro, { type Aba } from "@/components/sistema/financeiro/Financeiro";
 
-export const metadata: Metadata = { title: "Financeiro · Sistema Invertech Palmas" };
+export const metadata: Metadata = { title: "Financeiro" };
 
 const ABAS: Aba[] = ["visao", "lancar", "lancamentos", "caixinhas", "relatorios", "config"];
 

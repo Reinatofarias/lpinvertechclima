@@ -184,15 +184,15 @@ export default function FormOrdem({
       <Link href={ordemId ? `/sistema/os/${ordemId}` : "/sistema/agenda"} className="inline-flex items-center gap-1 text-sm font-medium text-slate-500">
         <ArrowLeft size={16} /> Voltar
       </Link>
-      <h1 className="font-outfit text-2xl font-bold text-slate-900">{ordemId ? `Editar serviço #${ordemId}` : "Novo orçamento / serviço"}</h1>
+      <h1 className="text-2xl font-semibold text-tinta">{ordemId ? `Editar serviço #${ordemId}` : "Novo orçamento / serviço"}</h1>
 
       {/* Cliente */}
       <section className="cartao space-y-3 p-4 sm:p-5">
-        <h2 className="font-outfit font-semibold text-slate-900">Cliente</h2>
+        <h2 className="text-[15px] font-semibold">Cliente</h2>
         {clienteId && cliente ? (
           <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
             <div className="min-w-0">
-              <p className="truncate font-semibold text-slate-900">{cliente.nome}</p>
+              <p className="truncate font-semibold text-tinta">{cliente.nome}</p>
               <p className="truncate text-xs text-slate-500">{[cliente.telefone, cliente.bairro].filter(Boolean).join(" · ")}</p>
             </div>
             {!ordemId && (
@@ -241,7 +241,7 @@ export default function FormOrdem({
       {/* Tipo de serviço */}
       <section className="cartao space-y-4 p-4 sm:p-5">
         <div>
-          <h2 className="mb-2 font-outfit font-semibold text-slate-900">Serviço</h2>
+          <h2 className="mb-2 font-semibold text-tinta">Serviço</h2>
           <div className="flex flex-wrap gap-2">
             {TIPOS_SERVICO.map((x) => (
               <Chip key={x.nome} ativo={tipo === x.nome} onClick={() => escolherTipo(x.nome)}>
@@ -265,7 +265,7 @@ export default function FormOrdem({
                   {nomeEquipamento(e)}
                 </Chip>
               ))}
-              <button type="button" onClick={() => setNovoEquip(true)} className="chip border-dashed text-[#2B7DE9]">
+              <button type="button" onClick={() => setNovoEquip(true)} className="chip border-dashed text-marca">
                 <Plus size={13} className="-mt-0.5 mr-1 inline" /> Aparelho
               </button>
             </div>
@@ -280,11 +280,11 @@ export default function FormOrdem({
 
       {/* Itens e valores */}
       <section className="cartao space-y-3 p-4 sm:p-5">
-        <h2 className="font-outfit font-semibold text-slate-900">Itens e valores</h2>
+        <h2 className="text-[15px] font-semibold">Itens e valores</h2>
         {t.itens.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {t.itens.map((s) => (
-              <button key={s} type="button" onClick={() => addItem(s)} className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-medium text-[#0C2D6B] active:scale-95">
+              <button key={s} type="button" onClick={() => addItem(s)} className="rounded-full bg-marca-suave px-3 py-1.5 text-xs font-medium text-marca-tinta active:scale-95">
                 + {s}
               </button>
             ))}
@@ -294,7 +294,7 @@ export default function FormOrdem({
           {itens.map((i, k) => (
             <li key={k} className="rounded-xl border border-slate-200 p-3">
               <div className="flex gap-2">
-                {i.estoque_item_id && <Package size={18} className="mt-2.5 shrink-0 text-[#2B7DE9]" aria-label="Do estoque" />}
+                {i.estoque_item_id && <Package size={18} className="mt-2.5 shrink-0 text-marca" aria-label="Do estoque" />}
                 <input className="campo" placeholder="Descrição" value={i.descricao} onChange={(e) => setItem(k, "descricao", e.target.value)} />
                 <button onClick={() => setItens((x) => x.filter((_, n) => n !== k))} className="shrink-0 p-2 text-slate-300 hover:text-red-500" aria-label="Remover">
                   <Trash2 size={17} />
@@ -356,7 +356,7 @@ export default function FormOrdem({
           </label>
           <div className="text-right">
             <p className="text-xs text-slate-500">Total</p>
-            <p className="font-outfit text-2xl font-bold text-slate-900">{dinheiro(total)}</p>
+            <p className="text-2xl font-semibold text-tinta">{dinheiro(total)}</p>
           </div>
         </div>
       </section>
@@ -393,7 +393,7 @@ export default function FormOrdem({
 
       {/* Agenda */}
       <section className="cartao space-y-4 p-4 sm:p-5">
-        <h2 className="font-outfit font-semibold text-slate-900">Agendar (opcional)</h2>
+        <h2 className="text-[15px] font-semibold">Agendar (opcional)</h2>
         <div className="grid grid-cols-2 gap-3">
           <label>
             <span className="rotulo">Dia</span>
@@ -432,7 +432,7 @@ export default function FormOrdem({
         </section>
       )}
 
-      {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</p>}
+      {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erro}</p>}
       <button onClick={salvar} disabled={salvando} className="btn-primario w-full justify-center py-4 text-lg">
         {salvando && <Loader2 size={20} className="animate-spin" />}
         {ordemId ? "Salvar alterações" : aprovado ? "Criar serviço" : "Criar orçamento"}

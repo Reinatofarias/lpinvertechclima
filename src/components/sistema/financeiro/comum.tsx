@@ -4,13 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { Categoria, Lancamento, Pessoa } from "@/lib/sistema/tipos";
 
-export const COR_ENTRADA = "#10B981";
-export const COR_SAIDA = "#EF4444";
-export const COR_SALDO = "#2B7DE9";
-export const PALETA = [
-  "#2B7DE9", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#06B6D4",
-  "#EC4899", "#84CC16", "#F97316", "#64748B", "#0C2D6B", "#14B8A6",
-];
+// Cores dos gráficos: entradas/saídas com significado; categorias em ordem fixa (paleta validada para daltonismo).
+export const COR_ENTRADA = "#12805c";
+export const COR_SAIDA = "#c8402f";
+export const COR_SALDO = "#3a4756";
+/** Caixa de dica dos gráficos. */
+export const TOOLTIP = { borderRadius: 8, border: "1px solid #e2e6eb", boxShadow: "0 8px 24px -12px rgba(15,23,42,.25)", fontSize: 13 };
+export const PALETA = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647", "#94a3b8"];
 
 export interface Cadastros {
   pessoas: Pessoa[];
@@ -106,13 +106,14 @@ export function SeletorCentro({
     ...pessoas.filter((p) => p.ativo).map((p) => ({ v: `p${p.id}`, n: p.nome })),
   ];
   return (
-    <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-200/70 p-1">
+    <div className="inline-flex max-w-full flex-wrap gap-0.5 rounded-lg border border-linha bg-white p-0.5">
       {opcoes.map((o) => (
         <button
           key={o.v}
           onClick={() => onChange(o.v)}
-          className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-            valor === o.v ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900"
+          aria-pressed={valor === o.v}
+          className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+            valor === o.v ? "bg-marca-suave text-marca-tinta" : "text-slate-600 hover:text-tinta"
           }`}
         >
           {o.n}
@@ -171,25 +172,41 @@ export function Modal({
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onFechar();
     window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", esc);
+      document.body.style.overflow = antes;
+    };
   }, [onFechar]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="absolute inset-0 bg-slate-900/50" onClick={onFechar} />
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={titulo}>
+      <div className="absolute inset-0 bg-slate-900/40" onClick={onFechar} />
       <div
-        className={`relative w-full ${largura} max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl`}
+        className={`relative flex max-h-[92dvh] w-full ${largura} flex-col overflow-hidden rounded-t-2xl bg-white shadow-[0_20px_60px_-15px_rgba(15,23,42,0.35)] sm:rounded-xl`}
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white px-5 py-4">
-          <h2 className="font-outfit text-lg font-bold text-slate-900">{titulo}</h2>
-          <button onClick={onFechar} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" aria-label="Fechar">
-            <X size={20} />
+        <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-slate-300 sm:hidden" />
+        <div className="flex items-center justify-between gap-3 border-b border-linha px-5 py-3.5">
+          <h2 className="text-base font-semibold">{titulo}</h2>
+          <button onClick={onFechar} className="-mr-2 rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Fechar">
+            <X size={18} />
           </button>
         </div>
-        <div className="p-5">{children}</div>
+        <div className="overflow-y-auto p-5" style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom))" }}>
+          {children}
+        </div>
       </div>
     </div>
   );
 }
+
+const TOM_KPI: Record<string, string> = {
+  [COR_ENTRADA]: "text-positivo",
+  [COR_SAIDA]: "text-negativo",
+  "#10B981": "text-positivo",
+  "#EF4444": "text-negativo",
+  "#B45309": "text-alerta",
+};
 
 export function Kpi({
   titulo,
@@ -206,38 +223,41 @@ export function Kpi({
 }) {
   return (
     <div className="cartao p-4 sm:p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{titulo}</p>
-        {icone && <span className="text-slate-400">{icone}</span>}
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] font-medium text-slate-500">{titulo}</p>
+        {icone && <span className="text-slate-400 [&_svg]:h-4 [&_svg]:w-4">{icone}</span>}
       </div>
-      <p className="mt-2 font-outfit text-xl sm:text-2xl font-bold" style={{ color: cor ?? "#0f172a" }}>
-        {valor}
-      </p>
+      <p className={`valor mt-1.5 text-xl font-semibold sm:text-2xl ${(cor && TOM_KPI[cor]) || "text-tinta"}`}>{valor}</p>
       {detalhe && <p className="mt-1 text-xs text-slate-500">{detalhe}</p>}
     </div>
   );
 }
 
-export function Vazio({ texto }: { texto: string }) {
-  return <p className="py-10 text-center text-sm text-slate-400">{texto}</p>;
+export function Vazio({ texto, acao }: { texto: string; acao?: React.ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+      <p className="max-w-sm text-sm text-slate-500">{texto}</p>
+      {acao}
+    </div>
+  );
 }
 
 export function Carregando() {
   return (
-    <div className="flex justify-center py-12">
-      <div className="h-7 w-7 animate-spin rounded-full border-2 border-slate-300 border-t-[#2B7DE9]" />
+    <div className="flex justify-center py-12" role="status" aria-label="Carregando">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-200 border-t-marca" />
     </div>
   );
 }
 
 export function SemBanco() {
   return (
-    <div className="cartao p-6 max-w-2xl">
-      <h2 className="font-outfit text-lg font-bold text-slate-900">Falta ligar o banco de dados</h2>
+    <div className="cartao max-w-2xl p-6">
+      <h2 className="text-base font-semibold">Banco de dados não conectado</h2>
       <p className="mt-2 text-sm text-slate-600">
-        O sistema está no ar, mas ainda não tem onde guardar os lançamentos. No painel da Vercel, abra o projeto do site
-        → <b>Storage</b> → <b>Create Database</b> → escolha <b>Supabase</b> ou <b>Neon</b> (Postgres) e conecte a este
-        projeto. Depois faça um novo deploy. As tabelas são criadas sozinhas no primeiro acesso.
+        O sistema está no ar, mas ainda não tem onde guardar as informações. Na Vercel, abra o projeto, vá em{" "}
+        <b>Settings → Environment Variables</b> e cadastre a <b>DATABASE_URL</b> do Postgres (Supabase ou Neon). Depois
+        faça um novo deploy. As tabelas são criadas sozinhas no primeiro acesso.
       </p>
     </div>
   );

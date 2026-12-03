@@ -1,5 +1,7 @@
 "use client";
 
+import { useSessao } from "../sessao";
+import { Cabecalho } from "../ui";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, ChevronLeft, ChevronRight, MapPin, Plus } from "lucide-react";
@@ -25,7 +27,9 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba }) {
   const [aba, setAba] = useState<Aba>(abaInicial);
   const [dia, setDia] = useState(() => inicioDia(new Date()));
   const [semana, setSemana] = useState(() => inicioDia(new Date()));
-  const [tecnico, setTecnico] = useState("");
+  const eu = useSessao();
+  // técnico abre já filtrado nos serviços dele
+  const [tecnico, setTecnico] = useState(!eu.admin && eu.pessoaId ? String(eu.pessoaId) : "");
   const [status, setStatus] = useState("concluido");
   const [ordens, setOrdens] = useState<Ordem[] | null>(null);
   const [contagem, setContagem] = useState<Record<string, number>>({});
@@ -89,17 +93,17 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2B7DE9]">Invertech Palmas</p>
-          <h1 className="font-outfit text-2xl font-bold text-slate-900 sm:text-3xl">Agenda e serviços</h1>
-        </div>
-        <Link href="/sistema/os/nova" className="btn-primario">
-          <Plus size={16} /> Novo orçamento
-        </Link>
-      </div>
+      <Cabecalho
+        titulo="Agenda e serviços"
+        descricao="Do orçamento ao recibo assinado: tudo que está marcado, sem data ou já feito."
+        acoes={
+          <Link href="/sistema/os/nova" className="btn-primario">
+            <Plus size={16} /> Novo orçamento
+          </Link>
+        }
+      />
 
-      <div className="inline-flex gap-1 rounded-xl bg-slate-200/70 p-1">
+      <div className="inline-flex max-w-full gap-0.5 rounded-lg border border-linha bg-white p-0.5">
         {[
           { id: "dia" as Aba, nome: "Agenda" },
           { id: "abertos" as Aba, nome: "Sem data" },
@@ -111,7 +115,7 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba }) {
               setOrdens(null);
               setAba(a.id);
             }}
-            className={`rounded-lg px-3.5 py-1.5 text-sm font-medium ${aba === a.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
+            className={`rounded-md px-3 py-1.5 text-sm font-medium ${aba === a.id ? "bg-marca-suave text-marca-tinta" : "text-slate-600"}`}
           >
             {a.nome}
           </button>
@@ -147,11 +151,11 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba }) {
                   <button
                     key={d.toISOString()}
                     onClick={() => setDia(d)}
-                    className={`flex flex-col items-center rounded-xl py-2 text-xs ${sel ? "bg-[#2B7DE9] text-white" : mesmoDia(d, hoje) ? "bg-blue-50 text-[#0C2D6B]" : "text-slate-600"}`}
+                    className={`flex flex-col items-center rounded-xl py-2 text-xs ${sel ? "bg-marca text-white" : mesmoDia(d, hoje) ? "bg-marca-suave text-marca-tinta" : "text-slate-600"}`}
                   >
-                    <span className="uppercase">{DIAS[d.getDay()]}</span>
-                    <span className="font-outfit text-lg font-bold">{d.getDate()}</span>
-                    <span className={`h-1.5 w-1.5 rounded-full ${n ? (sel ? "bg-white" : "bg-[#2B7DE9]") : "bg-transparent"}`} />
+                    <span>{DIAS[d.getDay()]}</span>
+                    <span className="text-lg font-semibold">{d.getDate()}</span>
+                    <span className={`h-1.5 w-1.5 rounded-full ${n ? (sel ? "bg-white" : "bg-marca") : "bg-transparent"}`} />
                   </button>
                 );
               })}
@@ -173,10 +177,10 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba }) {
         </div>
       )}
 
-      {aba === "dia" && <h2 className="font-outfit text-lg font-semibold capitalize text-slate-900">{titulo}</h2>}
+      {aba === "dia" && <h2 className="text-lg font-semibold capitalize text-tinta">{titulo}</h2>}
 
       {erro ? (
-        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>
+        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>
       ) : !ordens ? (
         <Carregando />
       ) : ordens.length === 0 ? (
@@ -195,7 +199,7 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba }) {
                 <div className="w-14 shrink-0 text-center">
                   {o.agendado_para ? (
                     <>
-                      <p className="font-outfit text-lg font-bold text-slate-900">{hora(o.agendado_para)}</p>
+                      <p className="text-lg font-semibold text-tinta">{hora(o.agendado_para)}</p>
                       {aba !== "dia" && (
                         <p className="text-[11px] text-slate-500">{new Date(o.agendado_para).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}</p>
                       )}
@@ -206,8 +210,8 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba }) {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="truncate font-semibold text-slate-900">{o.cliente_nome}</p>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${STATUS[o.status].cor}`}>{STATUS[o.status].nome}</span>
+                    <p className="truncate font-semibold text-tinta">{o.cliente_nome}</p>
+                    <span className={`shrink-0 selo ${STATUS[o.status].cor}`}>{STATUS[o.status].nome}</span>
                   </div>
                   <p className="text-sm text-slate-600">
                     {o.tipo_servico} · {dinheiro(o.valor_total)}
@@ -217,9 +221,9 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba }) {
                     {[
                       o.cliente_bairro,
                       o.tecnico_nome,
-                      o.status === "concluido" && !o.pago ? "💰 a receber" : null,
-                      o.status === "concluido" && o.pago && !o.recibo_assinado_em ? "✍️ sem assinatura" : null,
-                      o.recibo_assinado_em ? "✅ assinado" : null,
+                      o.status === "concluido" && !o.pago ? "a receber" : null,
+                      o.status === "concluido" && o.pago && !o.recibo_assinado_em ? "sem assinatura" : null,
+                      o.recibo_assinado_em ? "assinado" : null,
                     ]
                       .filter(Boolean)
                       .join(" · ")}

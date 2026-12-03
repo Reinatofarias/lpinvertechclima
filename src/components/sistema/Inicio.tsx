@@ -2,168 +2,258 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownCircle, ArrowUpCircle, ChevronRight, FileText, MessageCircle, PiggyBank, UserPlus, Users, Wallet } from "lucide-react";
+import { CalendarDays, CheckCircle2, ChevronRight, FileText, MapPin, MessageCircle, Plus } from "lucide-react";
 import { dinheiro } from "@/lib/sistema/formato";
 import { linkWhatsapp } from "@/lib/sistema/clientes";
+import { MARCA } from "@/lib/sistema/marca";
+import { STATUS, type StatusOrdem } from "@/lib/sistema/ordens";
 import { Carregando, ErroApi, SemBanco, api } from "./financeiro/comum";
 import InstalarApp from "./InstalarApp";
 import Notificacoes from "./Notificacoes";
-import BlocosExtrasInicio from "./InicioExtras";
-import { SECOES } from "./navegacao";
+import { Painel, VerTudo } from "./ui";
+import { useSessao } from "./sessao";
 
-interface Painel {
-  financeiro: { entradas: number; saidas: number; a_pagar: number; a_receber: number };
-  caixinhas: number;
-  clientes: { clientes: number; leads: number; leads_semana: number };
+interface ItemFila {
+  id: string;
+  tom: "negativo" | "alerta" | "info";
+  titulo: string;
+  detalhe: string;
+  href: string;
+  acao: string;
+}
+
+interface DadosPainel {
+  hoje: Array<{
+    id: number;
+    tipo_servico: string;
+    status: StatusOrdem;
+    agendado_para: string;
+    valor_total: number;
+    cliente_id: number;
+    cliente: string;
+    bairro: string | null;
+    telefone: string | null;
+    tecnico: string | null;
+  }>;
+  fila: ItemFila[];
+  mes: { entradas: number; saidas: number; a_pagar: number; a_receber: number } | null;
+  caixinhas: number | null;
   leads: Array<{ id: number; nome: string; telefone: string | null; origem: string | null; criado_em: string }>;
 }
+
+const TOM = {
+  negativo: "bg-negativo",
+  alerta: "bg-amber-500",
+  info: "bg-marca",
+};
 
 function saudacao() {
   const h = new Date().getHours();
   return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
 }
 
+const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
 export default function Inicio() {
-  const [p, setP] = useState<Painel | null>(null);
+  const [p, setP] = useState<DadosPainel | null>(null);
   const [erro, setErro] = useState<ErroApi | null>(null);
+  const [cab, setCab] = useState({ ola: "", data: "" });
+  const eu = useSessao();
+  const primeiroNome = eu.nome.split(" ")[0] ?? "";
 
   useEffect(() => {
-    api<Painel>("/api/sis/painel")
+    const t = setTimeout(() => {
+      const d = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
+      setCab({ ola: saudacao(), data: d.charAt(0).toUpperCase() + d.slice(1) });
+    }, 0);
+    api<DadosPainel>("/api/sis/painel")
       .then(setP)
       .catch((e) => setErro(e instanceof ErroApi ? e : new ErroApi("Erro inesperado.", 500)));
+    return () => clearTimeout(t);
   }, []);
 
-  const d = new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-  const hoje = d.charAt(0).toUpperCase() + d.slice(1);
+  const mesNome = new Date().toLocaleDateString("pt-BR", { month: "long" });
+  const resultado = p?.mes ? p.mes.entradas - p.mes.saidas : 0;
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="text-sm text-slate-500">{hoje}</p>
-        <h1 className="font-outfit text-2xl font-bold text-slate-900 sm:text-3xl">{saudacao()}, equipe Invertech 👋</h1>
-      </div>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-slate-500">{cab.data}&nbsp;</p>
+          <h1 className="text-2xl font-semibold sm:text-[28px]">
+            {cab.ola}
+            {primeiroNome && cab.ola ? `, ${primeiroNome}` : ""}
+          </h1>
+        </div>
+        <div className="hidden gap-2 sm:flex">
+          <Link href="/sistema/os/nova" className="btn-primario">
+            <FileText size={16} /> Novo orçamento
+          </Link>
+          <Link href="/sistema/clientes?novo=1" className="btn-secundario">
+            <Plus size={16} /> Cliente
+          </Link>
+        </div>
+      </header>
 
       <InstalarApp />
       <Notificacoes variante="faixa" />
 
-      <div className="grid grid-cols-4 gap-2">
-        {[
-          { href: "/sistema/os/nova", nome: "Novo orçamento", icone: FileText, cor: "text-amber-600 bg-amber-50" },
-          { href: "/sistema/financeiro?aba=lancar&tipo=despesa", nome: "Saiu dinheiro", icone: ArrowDownCircle, cor: "text-red-600 bg-red-50" },
-          { href: "/sistema/financeiro?aba=lancar&tipo=receita", nome: "Entrou dinheiro", icone: ArrowUpCircle, cor: "text-emerald-600 bg-emerald-50" },
-          { href: "/sistema/clientes?novo=1", nome: "Novo cliente", icone: UserPlus, cor: "text-[#2B7DE9] bg-blue-50" },
-        ].map((a) => (
-          <Link key={a.href} href={a.href} className="cartao flex flex-col items-center gap-2 px-1.5 py-3 text-center active:scale-[0.98]">
-            <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${a.cor}`}>
-              <a.icone size={22} />
-            </span>
-            <span className="text-[11px] font-semibold leading-tight text-slate-700 sm:text-sm">{a.nome}</span>
-          </Link>
-        ))}
-      </div>
-
       {erro ? (
-        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>
+        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>
       ) : !p ? (
         <Carregando />
       ) : (
         <>
-          <BlocosExtrasInicio />
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            {/* O que precisa de atenção, do mais urgente para o menos */}
+            <Painel
+              titulo="Precisa de você"
+              descricao={p.fila.length ? "Do mais urgente para o menos urgente" : undefined}
+              semPadding
+            >
+              {p.fila.length === 0 ? (
+                <div className="flex items-center gap-3 px-5 py-6">
+                  <CheckCircle2 size={22} className="shrink-0 text-positivo" />
+                  <div>
+                    <p className="text-sm font-medium text-tinta">Tudo em dia</p>
+                    <p className="text-sm text-slate-500">Sem lembretes, contas vencidas ou serviços para agendar.</p>
+                  </div>
+                </div>
+              ) : (
+                <ul>
+                  {p.fila.map((f) => (
+                    <li key={f.id} className="border-b border-linha last:border-b-0">
+                      <Link href={f.href} className="group flex items-center gap-3 px-4 py-3.5 hover:bg-slate-50 sm:px-5">
+                        <span className={`h-9 w-1 shrink-0 rounded-full ${TOM[f.tom]}`} aria-hidden />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-medium text-tinta">{f.titulo}</span>
+                          <span className="block truncate text-xs text-slate-500">{f.detalhe}</span>
+                        </span>
+                        <span className="hidden shrink-0 text-sm font-medium text-marca group-hover:underline sm:inline">{f.acao}</span>
+                        <ChevronRight size={16} className="shrink-0 text-slate-400 sm:hidden" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Painel>
 
-          {/* Leads */}
-          <div className="cartao overflow-hidden">
-            <Link href="/sistema/clientes?status=lead" className="flex items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5">
-              <div>
-                <h2 className="font-outfit font-semibold text-slate-900">Leads do site</h2>
-                <p className="text-xs text-slate-500">
-                  {p.clientes.leads_semana} nos últimos 7 dias · {p.clientes.leads} aguardando
-                </p>
-              </div>
-              <ChevronRight size={20} className="text-slate-400" />
-            </Link>
+            {/* Serviços de hoje em ordem de horário */}
+            <Painel
+              titulo="Hoje"
+              descricao={p.hoje.length ? `${p.hoje.length} ${p.hoje.length === 1 ? "serviço marcado" : "serviços marcados"}` : undefined}
+              acao={<VerTudo href="/sistema/agenda">Agenda</VerTudo>}
+              semPadding
+            >
+              {p.hoje.length === 0 ? (
+                <div className="px-5 py-6">
+                  <p className="text-sm text-slate-500">Nenhum serviço marcado para hoje.</p>
+                  <Link href="/sistema/agenda?aba=abertos" className="link mt-1 inline-block text-sm">
+                    Ver serviços sem data
+                  </Link>
+                </div>
+              ) : (
+                <ol className="relative px-4 py-2 sm:px-5">
+                  {p.hoje.map((o) => (
+                    <li key={o.id} className="relative flex gap-3 py-2.5">
+                      <span className="valor w-11 shrink-0 pt-0.5 text-sm font-semibold text-tinta">{hora(o.agendado_para)}</span>
+                      <Link href={`/sistema/os/${o.id}`} className="min-w-0 flex-1 rounded-lg border border-linha px-3 py-2.5 hover:border-slate-300">
+                        <span className="flex items-start justify-between gap-2">
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-tinta">{o.cliente}</span>
+                            <span className="block truncate text-xs text-slate-500">
+                              {o.tipo_servico}
+                              {o.tecnico ? ` · ${o.tecnico}` : ""}
+                            </span>
+                          </span>
+                          <span className={`selo ${STATUS[o.status].cor}`}>{STATUS[o.status].nome}</span>
+                        </span>
+                        {o.bairro && (
+                          <span className="mt-1.5 flex items-center gap-1 text-xs text-slate-500">
+                            <MapPin size={12} /> {o.bairro}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </Painel>
+          </div>
+
+          {/* O mês em números (só administrador) */}
+          {p.mes && (
+          <Link href="/sistema/financeiro" className="cartao group block">
+            <div className="flex items-center justify-between px-4 pt-4 sm:px-5">
+              <h2 className="text-[15px] font-semibold first-letter:uppercase">{mesNome} até agora</h2>
+              <span className="flex items-center gap-0.5 text-sm font-medium text-marca group-hover:underline">
+                Financeiro <ChevronRight size={15} />
+              </span>
+            </div>
+            <dl className="grid grid-cols-2 gap-y-4 px-4 py-4 sm:grid-cols-4 sm:divide-x sm:divide-linha sm:px-0">
+              <Numero rotulo="Entradas" valor={dinheiro(p.mes.entradas)} cor="text-positivo" />
+              <Numero rotulo="Saídas" valor={dinheiro(p.mes.saidas)} cor="text-negativo" />
+              <Numero rotulo="Resultado" valor={dinheiro(resultado)} cor={resultado < 0 ? "text-negativo" : "text-tinta"} />
+              <Numero rotulo="Nas caixinhas" valor={dinheiro(p.caixinhas ?? 0)} />
+            </dl>
+            {(p.mes.a_pagar > 0 || p.mes.a_receber > 0) && (
+              <p className="border-t border-linha px-4 py-2.5 text-xs text-slate-500 sm:px-5">
+                Ainda pendente neste mês: {dinheiro(p.mes.a_pagar)} a pagar e {dinheiro(p.mes.a_receber)} a receber
+              </p>
+            )}
+          </Link>
+          )}
+
+          {/* Últimos leads */}
+          <Painel titulo="Últimos contatos pelo site" acao={<VerTudo href="/sistema/clientes?status=lead">Leads</VerTudo>} semPadding>
             {p.leads.length === 0 ? (
-              <p className="px-5 py-6 text-center text-sm text-slate-400">Nenhum lead aguardando.</p>
+              <p className="px-5 py-6 text-sm text-slate-500">Nenhum lead esperando atendimento.</p>
             ) : (
-              <ul className="divide-y divide-slate-100">
+              <ul>
                 {p.leads.map((l) => (
-                  <li key={l.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                  <li key={l.id} className="linha-lista">
                     <Link href={`/sistema/clientes/${l.id}`} className="min-w-0 flex-1">
-                      <p className="truncate font-medium text-slate-900">{l.nome}</p>
+                      <p className="truncate text-sm font-medium text-tinta">{l.nome}</p>
                       <p className="truncate text-xs text-slate-500">
-                        {l.origem ?? "Site"} · {new Date(l.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
+                        {l.origem ?? "Site"} ·{" "}
+                        {new Date(l.criado_em).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}
                       </p>
+                    </Link>
+                    <Link href={`/sistema/os/nova?cliente=${l.id}`} className="btn-fantasma hidden min-h-9 sm:inline-flex">
+                      <FileText size={15} /> Orçamento
                     </Link>
                     {l.telefone && (
                       <a
-                        href={linkWhatsapp(l.telefone, `Olá, ${l.nome.split(" ")[0]}! Aqui é da Invertech Clima. `)}
+                        href={linkWhatsapp(l.telefone, `Olá, ${l.nome.split(" ")[0]}! Aqui é da ${MARCA.nome}. `)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"
-                        aria-label="WhatsApp"
+                        className="btn-secundario min-h-9 px-2.5"
+                        aria-label={`WhatsApp de ${l.nome}`}
+                        title="Abrir WhatsApp"
                       >
-                        <MessageCircle size={18} />
+                        <MessageCircle size={16} className="text-positivo" />
                       </a>
                     )}
                   </li>
                 ))}
               </ul>
             )}
-          </div>
+          </Painel>
 
-          {/* Financeiro do mês */}
-          <Link href="/sistema/financeiro" className="cartao block p-4 sm:p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 font-outfit font-semibold text-slate-900">
-                <Wallet size={18} className="text-[#2B7DE9]" /> Financeiro do mês
-              </h2>
-              <ChevronRight size={20} className="text-slate-400" />
-            </div>
-            <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
-              <div>
-                <p className="text-xs text-slate-500">Entradas</p>
-                <p className="font-semibold text-emerald-600">{dinheiro(p.financeiro.entradas)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Saídas</p>
-                <p className="font-semibold text-red-600">{dinheiro(p.financeiro.saidas)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-slate-500">Resultado</p>
-                <p className={`font-semibold ${p.financeiro.entradas - p.financeiro.saidas >= 0 ? "text-[#2B7DE9]" : "text-red-600"}`}>
-                  {dinheiro(p.financeiro.entradas - p.financeiro.saidas)}
-                </p>
-              </div>
-            </div>
-            {(p.financeiro.a_pagar > 0 || p.financeiro.a_receber > 0) && (
-              <p className="mt-2 text-xs text-amber-700">
-                Pendente no mês: {dinheiro(p.financeiro.a_pagar)} a pagar · {dinheiro(p.financeiro.a_receber)} a receber
-              </p>
-            )}
+          <Link href="/sistema/agenda?aba=semana" className="flex items-center justify-center gap-2 text-sm text-slate-500 hover:text-tinta sm:hidden">
+            <CalendarDays size={15} /> Ver a semana na agenda
           </Link>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Link href="/sistema/financeiro?aba=caixinhas" className="cartao p-4">
-              <PiggyBank size={20} className="text-violet-600" />
-              <p className="mt-2 text-xs text-slate-500">Guardado nas caixinhas</p>
-              <p className="font-outfit text-lg font-bold text-slate-900">{dinheiro(p.caixinhas)}</p>
-            </Link>
-            <Link href="/sistema/clientes" className="cartao p-4">
-              <Users size={20} className="text-[#2B7DE9]" />
-              <p className="mt-2 text-xs text-slate-500">Clientes</p>
-              <p className="font-outfit text-lg font-bold text-slate-900">{p.clientes.clientes}</p>
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2">
-            {SECOES.slice(5).map((x) => (
-              <Link key={x.href} href={x.href} className="cartao flex flex-col items-center gap-1.5 px-1 py-3 text-center">
-                <x.icone size={20} className="text-slate-500" />
-                <span className="text-[11px] font-medium leading-tight text-slate-600">{x.nome.replace(" e ajustes", "").replace(" PMOC", "")}</span>
-              </Link>
-            ))}
-          </div>
         </>
       )}
+    </div>
+  );
+}
+
+function Numero({ rotulo, valor, cor = "text-tinta" }: { rotulo: string; valor: string; cor?: string }) {
+  return (
+    <div className="sm:px-5">
+      <dt className="text-xs text-slate-500">{rotulo}</dt>
+      <dd className={`valor mt-0.5 text-base font-semibold sm:text-lg ${cor}`}>{valor}</dd>
     </div>
   );
 }

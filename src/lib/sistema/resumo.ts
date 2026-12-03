@@ -1,6 +1,7 @@
 import "server-only";
 import type postgres from "postgres";
 import type { Aviso } from "./push";
+import { MARCA } from "./marca";
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -55,17 +56,17 @@ export async function montarResumo(db: Sql): Promise<Aviso | null> {
         and concluido_em > now() - interval '30 days') as sem_assinatura`;
 
   const linhas: string[] = [];
-  if (r.servicos) linhas.push(`🗓️ ${r.servicos} serviço${r.servicos > 1 ? "s" : ""} hoje${r.primeiro ? ` (o 1º às ${r.primeiro})` : ""}`);
+  if (r.servicos) linhas.push(`${r.servicos} serviço${r.servicos > 1 ? "s" : ""} hoje${r.primeiro ? ` (o 1º às ${r.primeiro})` : ""}`);
   if (r.lembrar)
-    linhas.push(`🔔 ${r.lembrar} cliente${r.lembrar > 1 ? "s" : ""} para lembrar de higienização${r.atrasados ? ` (${r.atrasados} atrasado${r.atrasados > 1 ? "s" : ""})` : ""}`);
-  if (r.orc_aprovados) linhas.push(`👍 ${r.orc_aprovados} orçamento${r.orc_aprovados > 1 ? "s" : ""} aprovado${r.orc_aprovados > 1 ? "s" : ""} pelo cliente esperando data`);
-  if (r.sem_data) linhas.push(`📋 ${r.sem_data} serviço${r.sem_data > 1 ? "s" : ""} aprovado${r.sem_data > 1 ? "s" : ""} sem data`);
-  if (r.pagar_qtd) linhas.push(`💸 ${r.pagar_qtd} conta${r.pagar_qtd > 1 ? "s" : ""} a pagar vencendo (${brl(r.pagar_total)})`);
-  if (r.receber_qtd) linhas.push(`💰 ${brl(r.receber_total)} a receber em atraso`);
-  if (r.sem_assinatura) linhas.push(`✍️ ${r.sem_assinatura} recibo${r.sem_assinatura > 1 ? "s" : ""} sem assinatura`);
+    linhas.push(`${r.lembrar} cliente${r.lembrar > 1 ? "s" : ""} para lembrar de higienização${r.atrasados ? ` (${r.atrasados} atrasado${r.atrasados > 1 ? "s" : ""})` : ""}`);
+  if (r.orc_aprovados) linhas.push(`${r.orc_aprovados} orçamento${r.orc_aprovados > 1 ? "s" : ""} aprovado${r.orc_aprovados > 1 ? "s" : ""} pelo cliente esperando data`);
+  if (r.sem_data) linhas.push(`${r.sem_data} serviço${r.sem_data > 1 ? "s" : ""} aprovado${r.sem_data > 1 ? "s" : ""} sem data`);
+  if (r.pagar_qtd) linhas.push(`${r.pagar_qtd} conta${r.pagar_qtd > 1 ? "s" : ""} a pagar vencendo (${brl(r.pagar_total)})`);
+  if (r.receber_qtd) linhas.push(`${brl(r.receber_total)} a receber em atraso`);
+  if (r.sem_assinatura) linhas.push(`${r.sem_assinatura} recibo${r.sem_assinatura > 1 ? "s" : ""} sem assinatura`);
   if (!linhas.length) return null;
 
   // vai para a tela mais urgente
   const url = r.lembrar ? "/sistema/manutencoes" : r.servicos ? "/sistema/agenda" : "/sistema";
-  return { titulo: "Bom dia, equipe Invertech ☀️", corpo: linhas.join("\n"), url, tag: "resumo-diario" };
+  return { titulo: `Bom dia, equipe ${MARCA.nomeCurto}`, corpo: linhas.join(" · "), url, tag: "resumo-diario" };
 }

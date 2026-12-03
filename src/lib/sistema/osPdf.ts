@@ -1,10 +1,11 @@
+import { rgbMarca } from "./marca";
 // PDF do orçamento e do recibo (gerado no navegador, igual para a equipe e para o cliente).
 import { EMPRESA, totalItens, type OrdemPublica } from "./ordens";
 import { urlParaDataUrl } from "./imagem";
 
 type RGB = [number, number, number];
 const AZUL_ESCURO: RGB = [10, 22, 40];
-const AZUL: RGB = [43, 125, 233];
+const AZUL: RGB = rgbMarca();
 const VERDE: RGB = [16, 185, 129];
 const CINZA: RGB = [100, 116, 139];
 const TEXTO: RGB = [15, 23, 42];
@@ -259,7 +260,7 @@ export async function gerarPdfOrdem(
     if (n > 1) doc.text(`${i}/${n}`, W - M, H - 8, { align: "right" });
   }
 
-  const nome = `${modo === "orcamento" ? "orcamento" : "recibo"}-invertech-${String(o.numero).padStart(5, "0")}.pdf`;
+  const nome = `${modo === "orcamento" ? "orcamento" : "recibo"}-${String(o.numero).padStart(5, "0")}.pdf`;
   if (salvar) doc.save(nome);
   return { blob: doc.output("blob"), nome };
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useSessao } from "../sessao";
+import { Cabecalho } from "../ui";
 import { useCallback, useEffect, useState } from "react";
 import BotaoExcluir from "../BotaoExcluir";
 import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, Loader2, Package, Pencil, Plus, Search } from "lucide-react";
@@ -48,19 +50,18 @@ export default function Estoque() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2B7DE9]">Invertech Palmas</p>
-          <h1 className="font-outfit text-2xl font-bold text-slate-900 sm:text-3xl">Estoque</h1>
-          {itens && <p className="text-sm text-slate-500">Valor em estoque (pelo custo): {dinheiro(valorTotal)}</p>}
-        </div>
-        <button onClick={() => setForm("novo")} className="btn-primario">
-          <Plus size={16} /> Novo item
-        </button>
-      </div>
+      <Cabecalho
+        titulo="Estoque"
+        descricao={itens ? `Valor guardado, pelo custo: ${dinheiro(valorTotal)}` : "Peças e materiais, com entradas e saídas."}
+        acoes={
+          <button onClick={() => setForm("novo")} className="btn-primario">
+            <Plus size={16} /> Novo item
+          </button>
+        }
+      />
 
       {baixos.length > 0 && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-alerta">
           <AlertTriangle size={18} className="mt-0.5 shrink-0" />
           <span>
             <b>Acabando:</b> {baixos.map((i) => `${i.nome} (${qtdTxt(i.quantidade)} ${i.unidade})`).join(", ")}
@@ -74,7 +75,7 @@ export default function Estoque() {
       </div>
 
       {erro ? (
-        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>
+        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>
       ) : !itens ? (
         <Carregando />
       ) : lista.length === 0 ? (
@@ -88,17 +89,17 @@ export default function Estoque() {
             return (
               <li key={i.id} className={`cartao p-4 ${i.ativo ? "" : "opacity-50"}`}>
                 <button onClick={() => setHistorico(i)} className="flex w-full items-start gap-3 text-left">
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${baixo ? "bg-amber-50 text-amber-600" : "bg-blue-50 text-[#2B7DE9]"}`}>
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${baixo ? "bg-amber-50 text-amber-600" : "bg-marca-suave text-marca"}`}>
                     <Package size={20} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold text-slate-900">{i.nome}</span>
+                    <span className="block truncate font-semibold text-tinta">{i.nome}</span>
                     <span className="block text-xs text-slate-500">
                       custo {dinheiro(i.custo_unit)}/{i.unidade}
                       {i.preco_venda ? ` · venda ${dinheiro(i.preco_venda)}` : ""}
                     </span>
                   </span>
-                  <span className={`shrink-0 text-right font-outfit text-xl font-bold ${baixo ? "text-amber-600" : i.quantidade < 0 ? "text-red-600" : "text-slate-900"}`}>
+                  <span className={`shrink-0 text-right text-xl font-semibold ${baixo ? "text-amber-600" : i.quantidade < 0 ? "text-negativo" : "text-tinta"}`}>
                     {qtdTxt(i.quantidade)}
                     <span className="block text-xs font-normal text-slate-400">{i.unidade}</span>
                   </span>
@@ -216,7 +217,7 @@ function FormItem({ item, onFechar, onSalvo }: { item: ItemEstoque | null; onFec
             <input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Item ativo
           </label>
         )}
-        {erro && <p className="text-sm text-red-600">{erro}</p>}
+        {erro && <p className="text-sm text-negativo">{erro}</p>}
         <button disabled={salvando} className="btn-primario w-full justify-center py-3.5 text-base">
           {salvando && <Loader2 size={18} className="animate-spin" />} Salvar
         </button>
@@ -237,7 +238,8 @@ function FormMov({ item, tipo, onFechar, onSalvo }: { item: ItemEstoque; tipo: "
   const pessoas = usePessoas();
   const [qtd, setQtd] = useState("");
   const [custo, setCusto] = useState(mascaraDeNumero(item.custo_unit));
-  const [lancar, setLancar] = useState(true);
+  const { admin } = useSessao();
+  const [lancar, setLancar] = useState(admin);
   const [forma, setForma] = useState("Pix");
   const [data, setData] = useState(hojeISO());
   const [obs, setObs] = useState("");
@@ -281,7 +283,7 @@ function FormMov({ item, tipo, onFechar, onSalvo }: { item: ItemEstoque; tipo: "
         </p>
         <label className="block">
           <span className="rotulo">{tipo === "ajuste" ? `Quantidade contada (${item.unidade})` : `Quantidade (${item.unidade})`}</span>
-          <input className="campo py-3 text-center text-2xl font-bold" inputMode="decimal" value={qtd} onChange={(e) => setQtd(e.target.value)} autoFocus />
+          <input className="campo py-3 text-center text-2xl font-semibold" inputMode="decimal" value={qtd} onChange={(e) => setQtd(e.target.value)} autoFocus />
         </label>
         {tipo === "entrada" && (
           <>
@@ -289,7 +291,7 @@ function FormMov({ item, tipo, onFechar, onSalvo }: { item: ItemEstoque; tipo: "
               <span className="rotulo">Custo por {item.unidade}</span>
               <input className="campo" inputMode="numeric" value={custo} onChange={(e) => setCusto(mascaraValor(e.target.value))} />
             </label>
-            <label className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+            <label className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-700" hidden={!admin}>
               <input type="checkbox" className="mt-0.5 h-5 w-5" checked={lancar} onChange={(e) => setLancar(e.target.checked)} />
               Lançar a compra ({dinheiro(total)}) como saída da empresa no Financeiro
             </label>
@@ -326,7 +328,7 @@ function FormMov({ item, tipo, onFechar, onSalvo }: { item: ItemEstoque; tipo: "
             ))}
           </div>
         </div>
-        {erro && <p className="text-sm text-red-600">{erro}</p>}
+        {erro && <p className="text-sm text-negativo">{erro}</p>}
         <button onClick={salvar} disabled={salvando} className="btn-primario w-full justify-center py-3.5 text-base">
           {salvando && <Loader2 size={18} className="animate-spin" />} Salvar
         </button>
@@ -361,7 +363,7 @@ function Historico({ item, onFechar }: { item: ItemEstoque; onFechar: () => void
                   {m.observacao ? ` · ${m.observacao}` : ""}
                 </span>
               </span>
-              <span className={`shrink-0 font-semibold ${m.tipo === "saida" || m.quantidade < 0 ? "text-red-600" : "text-emerald-600"}`}>
+              <span className={`shrink-0 font-semibold ${m.tipo === "saida" || m.quantidade < 0 ? "text-negativo" : "text-positivo"}`}>
                 {m.tipo === "saida" ? "–" : m.quantidade < 0 ? "" : "+"}
                 {qtdTxt(m.quantidade)} {item.unidade}
               </span>

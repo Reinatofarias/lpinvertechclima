@@ -113,22 +113,21 @@ export default function Caixinhas({
   return (
     <div className="space-y-5">
       {/* Total guardado */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#0C2D6B] via-[#1a4fa3] to-[#2B7DE9] p-5 text-white shadow-lg sm:p-6">
-        <p className="text-sm text-white/75">Total guardado nas caixinhas</p>
-        <p className="mt-1 font-outfit text-4xl font-bold">{dinheiro(total)}</p>
-        <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-white/60">Neste mês</p>
-        <div className="mt-1.5 grid grid-cols-3 gap-2">
+      <div className="cartao p-4 sm:p-5">
+        <p className="text-[13px] font-medium text-slate-500">Total guardado nas caixinhas</p>
+        <p className="valor mt-1 text-3xl font-semibold text-tinta">{dinheiro(total)}</p>
+        <dl className="mt-4 grid grid-cols-3 gap-3 border-t border-linha pt-3">
           {[
-            ["Guardou", `+${dinheiro(guardou)}`],
-            ["Rendeu", `+${dinheiro(rendeu)}`],
-            ["Resgatou", `–${dinheiro(resgatou)}`],
-          ].map(([r, v]) => (
-            <div key={r} className="min-w-0 rounded-xl bg-white/10 px-2.5 py-2">
-              <p className="text-xs text-white/70">{r}</p>
-              <p className="truncate whitespace-nowrap text-[13px] font-semibold sm:text-sm">{v}</p>
+            ["Guardou no mês", `+${dinheiro(guardou)}`, "text-positivo"],
+            ["Rendeu no mês", `+${dinheiro(rendeu)}`, "text-positivo"],
+            ["Resgatou no mês", `–${dinheiro(resgatou)}`, "text-tinta"],
+          ].map(([r, v, c]) => (
+            <div key={r} className="min-w-0">
+              <dt className="truncate text-xs text-slate-500">{r}</dt>
+              <dd className={`valor truncate text-sm font-semibold ${c}`}>{v}</dd>
             </div>
           ))}
-        </div>
+        </dl>
       </div>
 
       <div className="-mx-1 overflow-x-auto px-1">
@@ -136,7 +135,7 @@ export default function Caixinhas({
       </div>
 
       {erro ? (
-        <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>
+        <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>
       ) : carregando && !dados.length ? (
         <Carregando />
       ) : (
@@ -146,7 +145,7 @@ export default function Caixinhas({
           ))}
           <button
             onClick={() => setForm("nova")}
-            className="flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 p-5 text-slate-500 transition hover:border-[#2B7DE9] hover:text-[#2B7DE9] active:scale-[0.99]"
+            className="flex min-h-[120px] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 p-5 text-slate-500 transition hover:border-marca hover:text-marca active:scale-[0.99]"
           >
             <Plus size={26} />
             <span className="font-semibold">Nova caixinha</span>
@@ -203,25 +202,25 @@ export default function Caixinhas({
 function CartaoCaixinha({ c, onClick }: { c: Caixinha; onClick: () => void }) {
   const p = plano(c);
   return (
-    <button onClick={onClick} className="cartao flex flex-col p-4 text-left transition hover:border-[#2B7DE9]/50 active:scale-[0.99] sm:p-5">
+    <button onClick={onClick} className="cartao flex flex-col p-4 text-left transition hover:border-marca/50 active:scale-[0.99] sm:p-5">
       <div className="flex items-center gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-2xl">{c.emoji}</span>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-marca-suave text-2xl">{c.emoji}</span>
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-slate-900">{c.nome}</p>
+          <p className="truncate font-semibold text-tinta">{c.nome}</p>
           <p className="truncate text-xs text-slate-500">{nomeDono(c)}</p>
         </div>
       </div>
-      <p className="mt-3 font-outfit text-2xl font-bold text-slate-900">{dinheiro(c.saldo)}</p>
+      <p className="mt-3 text-2xl font-semibold text-tinta">{dinheiro(c.saldo)}</p>
       {p ? (
         <div className="mt-2">
           <div className="h-2 rounded-full bg-slate-100">
             <div
-              className={`h-2 rounded-full ${p.pct >= 1 ? "bg-emerald-500" : "bg-[#2B7DE9]"}`}
+              className={`h-2 rounded-full ${p.pct >= 1 ? "bg-emerald-500" : "bg-marca"}`}
               style={{ width: `${Math.max(2, p.pct * 100)}%` }}
             />
           </div>
           <p className="mt-1.5 text-xs text-slate-500">
-            {p.pct >= 1 ? "🎉 Meta atingida" : `${Math.floor(p.pct * 100)}% de ${dinheiro(c.meta!)}`}
+            {p.pct >= 1 ? "Meta atingida" : `${Math.floor(p.pct * 100)}% de ${dinheiro(c.meta!)}`}
             {c.prazo && p.pct < 1 ? ` · até ${dataBR(c.prazo).slice(3)}` : ""}
           </p>
         </div>
@@ -235,7 +234,7 @@ function CartaoCaixinha({ c, onClick }: { c: Caixinha; onClick: () => void }) {
 // ---------- Detalhe: guardar, resgatar, rendeu, histórico ----------
 
 const TIPOS: Array<{ id: TipoMov; nome: string; cor: string; icone: typeof Plus }> = [
-  { id: "guardar", nome: "Guardar", cor: "bg-[#2B7DE9]", icone: ArrowDownToLine },
+  { id: "guardar", nome: "Guardar", cor: "bg-marca", icone: ArrowDownToLine },
   { id: "resgatar", nome: "Resgatar", cor: "bg-slate-700", icone: ArrowUpFromLine },
   { id: "rendimento", nome: "Rendeu", cor: "bg-emerald-600", icone: Sparkles },
 ];
@@ -339,21 +338,21 @@ function DetalheCaixinha({
       <div className="space-y-5">
         <div className="text-center">
           <p className="text-sm text-slate-500">{nomeDono(c)}</p>
-          <p className="mt-1 font-outfit text-4xl font-bold text-slate-900">{dinheiro(c.saldo)}</p>
+          <p className="mt-1 text-4xl font-semibold text-tinta">{dinheiro(c.saldo)}</p>
           {p && (
             <div className="mx-auto mt-3 max-w-sm">
               <div className="h-2.5 rounded-full bg-slate-100">
                 <div
-                  className={`h-2.5 rounded-full ${p.pct >= 1 ? "bg-emerald-500" : "bg-[#2B7DE9]"}`}
+                  className={`h-2.5 rounded-full ${p.pct >= 1 ? "bg-emerald-500" : "bg-marca"}`}
                   style={{ width: `${Math.max(2, p.pct * 100)}%` }}
                 />
               </div>
               <p className="mt-2 text-sm text-slate-600">
                 {p.pct >= 1 ? (
-                  <>🎉 Meta de {dinheiro(c.meta!)} atingida!</>
+                  <>Meta de {dinheiro(c.meta!)} atingida!</>
                 ) : (
                   <>
-                    <Target size={14} className="-mt-0.5 inline text-[#2B7DE9]" /> Faltam <b>{dinheiro(p.falta)}</b> para{" "}
+                    <Target size={14} className="-mt-0.5 inline text-marca" /> Faltam <b>{dinheiro(p.falta)}</b> para{" "}
                     {dinheiro(c.meta!)}
                     {p.porMes !== null && (
                       <>
@@ -378,8 +377,9 @@ function DetalheCaixinha({
                   setModo(modo === t.id ? null : t.id);
                   setErro("");
                 }}
-                className={`flex flex-col items-center gap-1 rounded-xl py-3 text-sm font-semibold transition active:scale-95 ${
-                  modo === t.id ? `${t.cor} text-white` : "bg-slate-100 text-slate-700"
+                aria-pressed={modo === t.id}
+                className={`flex flex-col items-center gap-1 rounded-lg border py-2.5 text-sm font-medium transition-colors ${
+                  modo === t.id ? "border-marca bg-marca-suave text-marca-tinta" : "border-linha bg-white text-slate-700 hover:border-slate-300"
                 }`}
               >
                 <t.icone size={20} />
@@ -390,14 +390,14 @@ function DetalheCaixinha({
         )}
 
         {modo && tipoAtual && (
-          <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
             <input
               inputMode="numeric"
               placeholder="0,00"
               autoFocus
               value={valor}
               onChange={(e) => setValor(mascaraValor(e.target.value))}
-              className="w-full rounded-xl border-2 border-slate-200 bg-white py-3 text-center font-outfit text-3xl font-bold text-slate-900 outline-none placeholder:text-slate-300 focus:border-[#2B7DE9]"
+              className="w-full rounded-xl border-2 border-slate-200 bg-white py-3 text-center text-3xl font-semibold text-tinta outline-none placeholder:text-slate-300 focus:border-marca"
             />
             {modo === "resgatar" && (
               <p className="-mt-2 text-center text-xs text-slate-500">Disponível: {dinheiro(c.saldo)}</p>
@@ -425,7 +425,7 @@ function DetalheCaixinha({
             <button
               onClick={confirmar}
               disabled={salvando}
-              className={`flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-base font-bold text-white ${tipoAtual.cor} disabled:opacity-60`}
+              className="btn-primario min-h-12 w-full text-[15px]"
             >
               {salvando && <Loader2 size={18} className="animate-spin" />}
               {modo === "guardar" ? "Guardar dinheiro" : modo === "resgatar" ? "Resgatar dinheiro" : "Registrar rendimento"}
@@ -433,11 +433,11 @@ function DetalheCaixinha({
           </div>
         )}
 
-        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</p>}
+        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erro}</p>}
 
         {/* Histórico */}
         <div>
-          <h3 className="mb-2 font-outfit font-semibold text-slate-900">Histórico</h3>
+          <h3 className="mb-2 font-semibold text-tinta">Histórico</h3>
           {movs === null ? (
             <Carregando />
           ) : movs.length === 0 ? (
@@ -451,7 +451,7 @@ function DetalheCaixinha({
                   <li key={m.id} className="flex items-center gap-3 px-3 py-2.5">
                     <span
                       className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                        m.tipo === "guardar" ? "bg-blue-50 text-[#2B7DE9]" : m.tipo === "rendimento" ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-600"
+                        m.tipo === "guardar" ? "bg-marca-suave text-marca" : m.tipo === "rendimento" ? "bg-emerald-50 text-positivo" : "bg-slate-100 text-slate-600"
                       }`}
                     >
                       <t.icone size={15} />
@@ -466,7 +466,7 @@ function DetalheCaixinha({
                         {m.observacao ? ` · ${m.observacao}` : ""}
                       </p>
                     </div>
-                    <span className={`shrink-0 text-sm font-bold ${entra ? "text-emerald-600" : "text-slate-700"}`}>
+                    <span className={`shrink-0 text-sm font-semibold ${entra ? "text-positivo" : "text-slate-700"}`}>
                       {entra ? "+" : "–"} {dinheiro(m.valor)}
                     </span>
                     {apagar === m.id ? (
@@ -498,7 +498,7 @@ function DetalheCaixinha({
                 Confirmar exclusão
               </button>
             ) : (
-              <button onClick={() => setConfirmarExcluir(true)} className="btn text-red-600 hover:bg-red-50">
+              <button onClick={() => setConfirmarExcluir(true)} className="btn text-negativo hover:bg-red-50">
                 <Trash2 size={15} /> Excluir
               </button>
             ))}
@@ -572,7 +572,7 @@ function FormCaixinha({
                 type="button"
                 onClick={() => setEmoji(em)}
                 className={`flex h-11 w-11 items-center justify-center rounded-xl text-2xl transition ${
-                  emoji === em ? "bg-blue-100 ring-2 ring-[#2B7DE9]" : "bg-slate-100"
+                  emoji === em ? "bg-blue-100 ring-2 ring-marca" : "bg-slate-100"
                 }`}
               >
                 {em}
@@ -626,7 +626,7 @@ function FormCaixinha({
           </label>
         </div>
 
-        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</p>}
+        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erro}</p>}
 
         <button type="submit" disabled={salvando} className="btn-primario w-full justify-center py-3.5 text-base">
           {salvando && <Loader2 size={18} className="animate-spin" />}

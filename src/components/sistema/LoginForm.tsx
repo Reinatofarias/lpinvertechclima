@@ -1,10 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff, Loader2, LogIn } from "lucide-react";
 
 export default function LoginForm() {
-  const [usuario, setUsuario] = useState("@invertechpalmas");
+  const [usuario, setUsuario] = useState("");
+
+  // lembra o último login usado neste aparelho
+  useEffect(() => {
+    try {
+      const u = localStorage.getItem("sis_ultimo_login");
+      if (u) setTimeout(() => setUsuario(u), 0);
+    } catch {}
+  }, []);
   const [senha, setSenha] = useState("");
   const [ver, setVer] = useState(false);
   const [erro, setErro] = useState("");
@@ -26,6 +34,9 @@ export default function LoginForm() {
         setCarregando(false);
         return;
       }
+      try {
+        localStorage.setItem("sis_ultimo_login", usuario.trim());
+      } catch {}
       window.location.href = "/sistema";
     } catch {
       setErro("Sem conexão. Tente de novo.");
@@ -36,10 +47,12 @@ export default function LoginForm() {
   return (
     <form onSubmit={entrar} className="space-y-4">
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">Usuário</span>
+        <span className="rotulo">Login</span>
         <input
-          className="campo mt-1"
+          className="campo"
           value={usuario}
+          placeholder="@seulogin"
+          autoCorrect="off"
           onChange={(e) => setUsuario(e.target.value)}
           autoComplete="username"
           autoCapitalize="none"
@@ -47,15 +60,14 @@ export default function LoginForm() {
         />
       </label>
       <label className="block">
-        <span className="text-sm font-medium text-slate-700">Senha</span>
-        <div className="relative mt-1">
+        <span className="rotulo">Senha</span>
+        <div className="relative">
           <input
             className="campo pr-10"
             type={ver ? "text" : "password"}
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
             autoComplete="current-password"
-            autoFocus
             required
           />
           <button
@@ -68,9 +80,9 @@ export default function LoginForm() {
           </button>
         </div>
       </label>
-      {erro && <p className="text-sm text-red-600">{erro}</p>}
-      <button type="submit" disabled={carregando} className="btn-primario w-full justify-center py-2.5">
-        {carregando ? <Loader2 size={18} className="animate-spin" /> : <LogIn size={18} />}
+      {erro && <p className="text-sm text-negativo">{erro}</p>}
+      <button type="submit" disabled={carregando} className="btn-primario w-full">
+        {carregando ? <Loader2 size={17} className="animate-spin" /> : <LogIn size={17} />}
         Entrar
       </button>
     </form>

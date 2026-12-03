@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     const clienteId = cliente.id;
     after(() =>
       enviarAviso(db, {
-        titulo: jaEraCliente ? "Cliente voltou a chamar pelo site" : "Novo lead do site 🔥",
+        titulo: jaEraCliente ? "Cliente voltou a chamar pelo site" : "Novo lead do site",
         corpo: `${nome} · ${origem}${pagina ? ` · ${pagina}` : ""}`,
         url: `/sistema/clientes/${clienteId}`,
         tag: `lead-${clienteId}`,

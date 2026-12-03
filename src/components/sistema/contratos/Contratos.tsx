@@ -1,5 +1,6 @@
 "use client";
 
+import { Cabecalho } from "../ui";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -83,20 +84,19 @@ export default function Contratos() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#2B7DE9]">Invertech Palmas</p>
-          <h1 className="font-outfit text-2xl font-bold text-slate-900 sm:text-3xl">Contratos PMOC</h1>
-          {dados && (
-            <p className="text-sm text-slate-500">
-              {ativos.length} ativo{ativos.length === 1 ? "" : "s"} · {dinheiro(receitaMensal)}/mês
-            </p>
-          )}
-        </div>
-        <button onClick={() => setForm("novo")} className="btn-primario">
-          <Plus size={16} /> Novo contrato
-        </button>
-      </div>
+      <Cabecalho
+        titulo="Contratos PMOC"
+        descricao={
+          dados
+            ? `${ativos.length} ${ativos.length === 1 ? "contrato ativo" : "contratos ativos"}, ${dinheiro(receitaMensal)} por mês`
+            : "Contratos mensais de manutenção, cobranças e visitas."
+        }
+        acoes={
+          <button onClick={() => setForm("novo")} className="btn-primario">
+            <Plus size={16} /> Novo contrato
+          </button>
+        }
+      />
 
       {faltaCobrar.length > 0 && (
         <div className="cartao space-y-3 border-amber-200 bg-amber-50/60 p-4">
@@ -116,10 +116,10 @@ export default function Contratos() {
           </div>
         </div>
       )}
-      {aviso && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">{aviso}</p>}
+      {aviso && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-positivo">{aviso}</p>}
 
       {erro ? (
-        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>
+        erro.codigo === "SEM_BANCO" ? <SemBanco /> : <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>
       ) : !dados ? (
         <Carregando />
       ) : dados.length === 0 ? (
@@ -137,7 +137,7 @@ export default function Contratos() {
               <li key={k.id} className={`cartao p-4 ${k.ativo ? "" : "opacity-50"}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <Link href={`/sistema/clientes/${k.cliente_id}`} className="block truncate font-semibold text-slate-900">
+                    <Link href={`/sistema/clientes/${k.cliente_id}`} className="block truncate font-semibold text-tinta">
                       {k.cliente_nome}
                     </Link>
                     <p className="truncate text-xs text-slate-500">
@@ -145,16 +145,16 @@ export default function Contratos() {
                       {k.qtd_equipamentos === 1 ? "" : "s"}
                     </p>
                   </div>
-                  <span className="shrink-0 font-outfit text-lg font-bold text-slate-900">{dinheiro(k.valor_mensal)}</span>
+                  <span className="shrink-0 text-lg font-semibold text-tinta">{dinheiro(k.valor_mensal)}</span>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-                  <span className={visitaVencida ? "font-semibold text-red-600" : "text-slate-600"}>
+                  <span className={visitaVencida ? "font-semibold text-negativo" : "text-slate-600"}>
                     Próxima visita: {k.proxima_visita ? dataBR(k.proxima_visita) : "—"}
                   </span>
                   {k.ultima_visita && <span className="text-slate-500">Última: {new Date(k.ultima_visita).toLocaleDateString("pt-BR")}</span>}
                   <span
                     className={
-                      k.cobranca_status === "pago" ? "text-emerald-600" : k.cobranca_status === "pendente" ? "text-amber-600" : "text-slate-400"
+                      k.cobranca_status === "pago" ? "text-positivo" : k.cobranca_status === "pendente" ? "text-amber-600" : "text-slate-400"
                     }
                   >
                     Mensalidade do mês: {k.cobranca_status === "pago" ? "paga" : k.cobranca_status === "pendente" ? "a receber" : "não lançada"}
@@ -246,7 +246,7 @@ function FormContrato({ contrato, onFechar, onSalvo }: { contrato: Contrato | nu
           <span className="rotulo">Cliente</span>
           {clienteId ? (
             <div className="flex items-center justify-between rounded-xl bg-slate-50 p-3">
-              <span className="font-semibold text-slate-900">{clienteNome}</span>
+              <span className="font-semibold text-tinta">{clienteNome}</span>
               {!contrato && (
                 <button type="button" onClick={() => setClienteId(null)} className="p-1 text-slate-400" aria-label="Trocar">
                   <X size={16} />
@@ -338,7 +338,7 @@ function FormContrato({ contrato, onFechar, onSalvo }: { contrato: Contrato | nu
             <input type="checkbox" checked={f.ativo} onChange={(e) => setF({ ...f, ativo: e.target.checked })} /> Contrato ativo
           </label>
         )}
-        {erro && <p className="text-sm text-red-600">{erro}</p>}
+        {erro && <p className="text-sm text-negativo">{erro}</p>}
         <button disabled={salvando} className="btn-primario w-full justify-center py-3.5 text-base">
           {salvando && <Loader2 size={18} className="animate-spin" />} Salvar contrato
         </button>

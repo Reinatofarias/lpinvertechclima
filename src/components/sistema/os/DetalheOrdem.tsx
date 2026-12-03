@@ -1,5 +1,6 @@
 "use client";
 
+import { useSessao } from "../sessao";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -56,6 +57,7 @@ const quando = (iso: string | null) =>
 const LINK_AVALIACAO_PADRAO = GOOGLE_REVIEWS_URL;
 
 export default function DetalheOrdem({ id }: { id: number }) {
+  const { admin } = useSessao();
   const router = useRouter();
   const pessoas = usePessoas();
   const [o, setO] = useState<OrdemCompleta | null>(null);
@@ -85,7 +87,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
       .catch(() => {});
   }, []);
 
-  if (erro) return <div className="cartao p-6 text-sm text-red-700">{erro.message}</div>;
+  if (erro) return <div className="cartao p-6 text-sm text-negativo">{erro.message}</div>;
   if (!o) return <Carregando />;
 
   const link = typeof window !== "undefined" ? linkPublico(window.location.origin, o.token_publico) : "";
@@ -181,18 +183,18 @@ export default function DetalheOrdem({ id }: { id: number }) {
       <div className="cartao p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-slate-400">Nº {String(o.id).padStart(5, "0")}</p>
-            <h1 className="font-outfit text-2xl font-bold text-slate-900">{o.tipo_servico}</h1>
-            <Link href={`/sistema/clientes/${o.cliente_id}`} className="font-medium text-[#2B7DE9]">
+            <p className="valor text-xs font-medium text-slate-500">Nº {String(o.id).padStart(5, "0")}</p>
+            <h1 className="text-2xl font-semibold text-tinta">{o.tipo_servico}</h1>
+            <Link href={`/sistema/clientes/${o.cliente_id}`} className="font-medium text-marca">
               {o.cliente_nome}
             </Link>
             {endereco && <p className="text-sm text-slate-500">{endereco}</p>}
           </div>
-          <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${STATUS[o.status].cor}`}>{STATUS[o.status].nome}</span>
+          <span className={`shrink-0 selo ${STATUS[o.status].cor}`}>{STATUS[o.status].nome}</span>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
-          <span className="font-outfit text-2xl font-bold text-slate-900">{dinheiro(o.valor_total)}</span>
+          <span className="valor text-2xl font-semibold text-tinta">{dinheiro(o.valor_total)}</span>
           {o.agendado_para && (
             <span className="flex items-center gap-1">
               <CalendarClock size={15} /> {quando(o.agendado_para)}
@@ -203,51 +205,51 @@ export default function DetalheOrdem({ id }: { id: number }) {
 
         {/* Andamento */}
         {o.status !== "cancelado" && (
-          <ol className="mt-4 grid grid-cols-5 gap-1 text-center text-[10.5px] font-medium">
+          <ol className="mt-5 grid grid-cols-5 gap-1 text-[10px] font-medium sm:text-[11px]" aria-label="Andamento do serviço">
             {passos.map((p) => (
-              <li key={p.nome} className={`flex flex-col items-center gap-1 ${p.feito ? "text-emerald-600" : "text-slate-400"}`}>
-                <span className={`h-1.5 w-full rounded-full ${p.feito ? "bg-emerald-400" : "bg-slate-200"}`} />
-                <span className="flex items-center gap-0.5">
-                  {p.feito ? <CheckCircle2 size={12} /> : <Circle size={12} />}
-                  {p.nome}
+              <li key={p.nome} className={`flex flex-col gap-1.5 ${p.feito ? "text-tinta" : "text-slate-400"}`}>
+                <span className={`h-1 w-full rounded-full ${p.feito ? "bg-marca" : "bg-slate-200"}`} />
+                <span className="flex items-center gap-1 truncate">
+                  {p.feito ? <CheckCircle2 size={12} className="hidden shrink-0 text-marca sm:block" /> : <Circle size={12} className="hidden shrink-0 sm:block" />}
+                  <span className="truncate">{p.nome}</span>
                 </span>
               </li>
             ))}
           </ol>
         )}
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          <button onClick={() => abrirZap(`Olá, ${primeiro}! Aqui é da ${EMPRESA.nome}. `)} className="flex flex-col items-center gap-1 rounded-xl bg-emerald-50 py-2.5 text-xs font-semibold text-emerald-700">
-            <MessageCircle size={19} /> WhatsApp
+        <div className="mt-5 flex flex-wrap gap-2 border-t border-linha pt-4">
+          <button onClick={() => abrirZap(`Olá, ${primeiro}! Aqui é da ${EMPRESA.nome}. `)} className="btn-secundario">
+            <MessageCircle size={16} className="text-positivo" /> WhatsApp
           </button>
           <a
             href={endereco ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}` : undefined}
             target="_blank"
             rel="noopener noreferrer"
-            className={`flex flex-col items-center gap-1 rounded-xl py-2.5 text-xs font-semibold ${endereco ? "bg-slate-100 text-slate-700" : "bg-slate-50 text-slate-300"}`}
+            className={`btn-secundario ${endereco ? "" : "pointer-events-none opacity-50"}`}
           >
-            <MapPin size={19} /> Mapa
+            <MapPin size={16} className="text-slate-500" /> Mapa
           </a>
-          <button onClick={pdf} disabled={ocupado} className="flex flex-col items-center gap-1 rounded-xl bg-blue-50 py-2.5 text-xs font-semibold text-[#0C2D6B]">
-            <Download size={19} /> PDF
+          <button onClick={pdf} disabled={ocupado} className="btn-secundario">
+            <Download size={16} className="text-slate-500" /> {o.status === "concluido" ? "Recibo em PDF" : "PDF"}
           </button>
         </div>
       </div>
 
       {aviso && (
-        <p className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-700">
+        <p className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-positivo">
           <Check size={16} /> {aviso}
         </p>
       )}
-      {erroAcao && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erroAcao}</p>}
+      {erroAcao && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erroAcao}</p>}
 
       {/* Próximo passo */}
       <div className="cartao space-y-2.5 p-4 sm:p-5">
-        <h2 className="font-outfit font-semibold text-slate-900">Próximo passo</h2>
+        <h2 className="text-[15px] font-semibold">Próximo passo</h2>
 
         {o.status === "orcamento" && (
           <>
-            <BotaoGrande cor="bg-emerald-600" onClick={() => abrirZap(mensagemOrcamento(o, link))} icone={MessageCircle}>
+            <BotaoGrande onClick={() => abrirZap(mensagemOrcamento(o, link))} icone={MessageCircle}>
               Enviar orçamento no WhatsApp
             </BotaoGrande>
             <div className="grid grid-cols-2 gap-2">
@@ -264,7 +266,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
 
         {o.status === "aprovado" && (
           <>
-            <BotaoGrande cor="bg-[#2B7DE9]" onClick={() => setModal("agendar")} icone={CalendarClock}>
+            <BotaoGrande onClick={() => setModal("agendar")} icone={CalendarClock}>
               Agendar serviço
             </BotaoGrande>
             <button onClick={() => acao({ acao: "iniciar" })} className="btn-secundario w-full justify-center py-3">
@@ -275,7 +277,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
 
         {o.status === "agendado" && (
           <>
-            <BotaoGrande cor="bg-[#2B7DE9]" onClick={() => acao({ acao: "iniciar" })} icone={Play}>
+            <BotaoGrande onClick={() => acao({ acao: "iniciar" })} icone={Play}>
               Começar serviço
             </BotaoGrande>
             <div className="grid grid-cols-2 gap-2">
@@ -297,17 +299,17 @@ export default function DetalheOrdem({ id }: { id: number }) {
         )}
 
         {o.status === "em_andamento" && (
-          <BotaoGrande cor="bg-emerald-600" onClick={() => setModal("concluir")} icone={CheckCircle2}>
+          <BotaoGrande onClick={() => setModal("concluir")} icone={CheckCircle2}>
             Concluir serviço
           </BotaoGrande>
         )}
 
         {o.status === "concluido" && !o.pago && (
           <>
-            <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+            <p className="rounded-lg bg-amber-50 p-3 text-sm text-alerta">
               Pagamento pendente: {dinheiro(o.valor_total)} (está em &ldquo;a receber&rdquo; no Financeiro).
             </p>
-            <BotaoGrande cor="bg-emerald-600" onClick={() => setModal("pago")} icone={Wallet}>
+            <BotaoGrande onClick={() => setModal("pago")} icone={Wallet}>
               Confirmar pagamento
             </BotaoGrande>
           </>
@@ -315,7 +317,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
 
         {o.status === "concluido" && o.pago && !o.recibo_assinado_em && (
           <>
-            <BotaoGrande cor="bg-emerald-600" onClick={() => abrirZap(mensagemRecibo(o, link))} icone={MessageCircle}>
+            <BotaoGrande onClick={() => abrirZap(mensagemRecibo(o, link))} icone={MessageCircle}>
               Enviar recibo no WhatsApp
             </BotaoGrande>
             <button onClick={() => setModal("assinar")} className="btn-secundario w-full justify-center py-3">
@@ -325,15 +327,17 @@ export default function DetalheOrdem({ id }: { id: number }) {
         )}
 
         {o.recibo_assinado_em && (
-          <div className="rounded-xl bg-emerald-50 p-4 text-center">
-            <CheckCircle2 className="mx-auto text-emerald-500" size={30} />
-            <p className="mt-1 font-semibold text-emerald-800">Recibo assinado</p>
-            <p className="text-sm text-emerald-700">
-              por {o.recibo_assinado_por} em {new Date(o.recibo_assinado_em).toLocaleString("pt-BR")}
-            </p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+            <CheckCircle2 className="shrink-0 text-positivo" size={22} />
+            <div className="min-w-40 flex-1">
+              <p className="text-sm font-medium text-tinta">Recibo assinado</p>
+              <p className="text-xs text-slate-600">
+                por {o.recibo_assinado_por} em {new Date(o.recibo_assinado_em).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
+              </p>
+            </div>
             {o.recibo_assinatura && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={o.recibo_assinatura} alt="Assinatura" className="mx-auto mt-2 h-16" />
+              <img src={o.recibo_assinatura} alt="Assinatura do cliente" className="h-12 shrink-0 rounded bg-white px-2" />
             )}
           </div>
         )}
@@ -342,7 +346,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
           <>
             {o.garantia_ate && (
               <p className="flex items-center gap-2 text-sm text-slate-600">
-                <ShieldCheck size={16} className="text-emerald-600" /> Garantia até {dataBR(o.garantia_ate)}
+                <ShieldCheck size={16} className="text-positivo" /> Garantia até {dataBR(o.garantia_ate)}
               </p>
             )}
             <button
@@ -385,7 +389,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
 
       {/* Itens */}
       <div className="cartao p-4 sm:p-5">
-        <h2 className="font-outfit font-semibold text-slate-900">Itens</h2>
+        <h2 className="text-[15px] font-semibold">Itens</h2>
         <ul className="mt-2 divide-y divide-slate-100 text-sm">
           {o.itens.map((i, k) => (
             <li key={k} className="flex justify-between gap-3 py-2">
@@ -407,7 +411,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
           <div className="mt-3 space-y-1 border-t border-slate-100 pt-3">
             {o.equipamentos!.map((e) => (
               <p key={e.id} className="flex items-center gap-2 text-sm text-slate-600">
-                <Snowflake size={14} className="text-[#2B7DE9]" /> {nomeEquipamento(e)}
+                <Snowflake size={14} className="text-marca" /> {nomeEquipamento(e)}
               </p>
             ))}
           </div>
@@ -431,7 +435,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
               Confirmar: desfazer conclusão
             </button>
           ) : (
-            <button onClick={() => setConfirmar("desfazer")} className="inline-flex items-center gap-1 text-slate-400 hover:text-red-600">
+            <button onClick={() => setConfirmar("desfazer")} className="inline-flex items-center gap-1 text-slate-400 hover:text-negativo">
               <RotateCcw size={14} /> Desfazer conclusão
             </button>
           )
@@ -442,13 +446,13 @@ export default function DetalheOrdem({ id }: { id: number }) {
               Confirmar cancelamento
             </button>
           ) : (
-            <button onClick={() => setConfirmar("cancelar")} className="inline-flex items-center gap-1 text-slate-400 hover:text-red-600">
+            <button onClick={() => setConfirmar("cancelar")} className="inline-flex items-center gap-1 text-slate-400 hover:text-negativo">
               <Ban size={14} /> Cancelar serviço
             </button>
           ))}
-        {confirmar === "excluir" ? (
+        {!admin ? null : confirmar === "excluir" ? (
             <span className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-red-700">
+              <span className="text-xs text-negativo">
                 {o.status === "concluido" ? "Apaga também a entrada no Financeiro e devolve as peças ao estoque." : "Não dá para desfazer."}
               </span>
               <button onClick={excluir} className="btn-perigo">
@@ -456,7 +460,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
               </button>
             </span>
           ) : (
-            <button onClick={() => setConfirmar("excluir")} className="inline-flex items-center gap-1 text-slate-400 hover:text-red-600">
+            <button onClick={() => setConfirmar("excluir")} className="inline-flex items-center gap-1 text-slate-400 hover:text-negativo">
               <Trash2 size={14} /> Excluir
             </button>
           )}
@@ -470,10 +474,10 @@ export default function DetalheOrdem({ id }: { id: number }) {
   );
 }
 
-function BotaoGrande({ cor, onClick, icone: Icone, children }: { cor: string; onClick: () => void; icone: typeof Check; children: React.ReactNode }) {
+function BotaoGrande({ onClick, icone: Icone, children }: { onClick: () => void; icone: typeof Check; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} className={`flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-base font-bold text-white shadow-sm active:scale-[0.99] ${cor}`}>
-      <Icone size={20} /> {children}
+    <button onClick={onClick} className="btn-primario min-h-12 w-full text-[15px]">
+      <Icone size={18} /> {children}
     </button>
   );
 }
@@ -500,7 +504,7 @@ function Checklist({ ordem, bloqueado, onSalvo }: { ordem: OrdemCompleta; bloque
 
   return (
     <div className="cartao p-4 sm:p-5">
-      <h2 className="font-outfit font-semibold text-slate-900">Checklist do serviço</h2>
+      <h2 className="text-[15px] font-semibold">Checklist do serviço</h2>
       <ul className="mt-2 space-y-1">
         {lista.map((c, k) => (
           <li key={k}>
@@ -580,13 +584,13 @@ function Fotos({ ordem, bloqueado, onMudou }: { ordem: OrdemCompleta; bloqueado:
 
   return (
     <div className="cartao p-4 sm:p-5">
-      <h2 className="font-outfit font-semibold text-slate-900">Fotos</h2>
+      <h2 className="text-[15px] font-semibold">Fotos</h2>
       {(["antes", "depois"] as const).map((et) => {
         const fotos = (ordem.fotos ?? []).filter((f) => f.etapa === et);
         return (
           <div key={et} className="mt-3">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{et === "antes" ? "Antes" : "Depois"}</p>
+              <p className="text-xs font-semibold text-slate-500">{et === "antes" ? "Antes" : "Depois"}</p>
               {!bloqueado && (
                 <>
                   <button onClick={() => inputs[et].current?.click()} disabled={enviando !== null} className="btn-secundario px-3 py-1.5 text-xs">
@@ -628,7 +632,7 @@ function Fotos({ ordem, bloqueado, onMudou }: { ordem: OrdemCompleta; bloqueado:
           </div>
         );
       })}
-      {erro && <p className="mt-2 text-sm text-red-600">{erro}</p>}
+      {erro && <p className="mt-2 text-sm text-negativo">{erro}</p>}
     </div>
   );
 }
@@ -684,7 +688,7 @@ function ModalAgendar({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemCompl
             ))}
           </div>
         </div>
-        {erro && <p className="text-sm text-red-600">{erro}</p>}
+        {erro && <p className="text-sm text-negativo">{erro}</p>}
         <button onClick={salvar} className="btn-primario w-full justify-center py-3.5 text-base">
           <CalendarClock size={18} /> Agendar
         </button>
@@ -719,8 +723,8 @@ function ModalConcluir({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemComp
   return (
     <Modal titulo="Concluir serviço" onFechar={onFechar} largura="max-w-md">
       <div className="space-y-4">
-        <p className="text-center font-outfit text-3xl font-bold text-slate-900">{dinheiro(ordem.valor_total)}</p>
-        {faltam > 0 && <p className="rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800">{faltam} item(ns) do checklist ainda sem marcar.</p>}
+        <p className="text-center text-3xl font-semibold text-tinta">{dinheiro(ordem.valor_total)}</p>
+        {faltam > 0 && <p className="rounded-lg bg-amber-50 p-2.5 text-sm text-alerta">{faltam} item(ns) do checklist ainda sem marcar.</p>}
         {ordem.valor_total > 0 && (
           <>
             <div>
@@ -765,8 +769,8 @@ function ModalConcluir({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemComp
         <p className="text-xs text-slate-500">
           Ao concluir: a entrada vai para o Financeiro{pago ? "" : " como a receber"}, a garantia começa a contar e a data de limpeza dos aparelhos é atualizada.
         </p>
-        {erro && <p className="text-sm text-red-600">{erro}</p>}
-        <button onClick={concluir} disabled={salvando} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-base font-bold text-white disabled:opacity-60">
+        {erro && <p className="text-sm text-negativo">{erro}</p>}
+        <button onClick={concluir} disabled={salvando} className="btn-primario min-h-12 w-full text-[15px]">
           {salvando ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />} Concluir
         </button>
       </div>
@@ -783,7 +787,7 @@ function ModalPago({ ordem, onFechar, onSalvo }: { ordem: OrdemCompleta; onFecha
   return (
     <Modal titulo="Confirmar pagamento" onFechar={onFechar} largura="max-w-md">
       <div className="space-y-4">
-        <p className="text-center font-outfit text-3xl font-bold text-slate-900">{dinheiro(ordem.valor_total)}</p>
+        <p className="text-center text-3xl font-semibold text-tinta">{dinheiro(ordem.valor_total)}</p>
         <div className="flex flex-wrap gap-2">
           {FORMAS_RECEBIMENTO.map((f) => (
             <Chip key={f} ativo={forma === f} onClick={() => setForma(f)}>
@@ -791,7 +795,7 @@ function ModalPago({ ordem, onFechar, onSalvo }: { ordem: OrdemCompleta; onFecha
             </Chip>
           ))}
         </div>
-        <button onClick={salvar} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-base font-bold text-white">
+        <button onClick={salvar} className="btn-primario min-h-12 w-full text-[15px]">
           <Wallet size={18} /> Recebi o pagamento
         </button>
       </div>
@@ -831,8 +835,8 @@ function ModalAssinar({ ordem, onFechar, onSalvo }: { ordem: OrdemCompleta; onFe
           Confirmo que o serviço de {ordem.tipo_servico.toLowerCase()} foi realizado
           {ordem.valor_total > 0 ? ` e que paguei ${dinheiro(ordem.valor_total)}${ordem.forma_pagamento ? ` (${ordem.forma_pagamento})` : ""}` : ""}.
         </label>
-        {erro && <p className="text-sm text-red-600">{erro}</p>}
-        <button onClick={salvar} disabled={salvando} className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-base font-bold text-white disabled:opacity-60">
+        {erro && <p className="text-sm text-negativo">{erro}</p>}
+        <button onClick={salvar} disabled={salvando} className="btn-primario min-h-12 w-full text-[15px]">
           {salvando && <Loader2 size={18} className="animate-spin" />} Assinar recibo
         </button>
       </div>

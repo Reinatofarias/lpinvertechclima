@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import ListaClientes from "@/components/sistema/clientes/ListaClientes";
 
-export const metadata: Metadata = { title: "Clientes · Sistema Invertech Palmas" };
+export const metadata: Metadata = { title: "Clientes" };
 
 export default async function ClientesPage({
   searchParams,

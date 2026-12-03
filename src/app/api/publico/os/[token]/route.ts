@@ -52,7 +52,7 @@ export async function POST(request: Request, ctx: Ctx) {
         where id = ${o.id} and status = 'orcamento'`;
       after(() =>
         enviarAviso(db, {
-          titulo: "Orçamento aprovado pelo cliente 👍",
+          titulo: "Orçamento aprovado pelo cliente",
           corpo: `${o.cliente} aprovou ${o.tipo} (${o.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}). Hora de agendar!`,
           url: `/sistema/os/${o.id}`,
           tag: `os-${o.id}`,
@@ -65,7 +65,7 @@ export async function POST(request: Request, ctx: Ctx) {
       if (msg) return NextResponse.json({ erro: msg }, { status: 400 });
       after(() =>
         enviarAviso(db, {
-          titulo: "Recibo assinado ✍️",
+          titulo: "Recibo assinado",
           corpo: `${nome} assinou o recibo de ${o.tipo}.`,
           url: `/sistema/os/${o.id}`,
           tag: `os-${o.id}`,

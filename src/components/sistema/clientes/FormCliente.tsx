@@ -129,7 +129,7 @@ export default function FormCliente({
         </div>
 
         <div>
-          <span className="rotulo">Como conheceu a Invertech</span>
+          <span className="rotulo">Como conheceu a empresa</span>
           <div className="flex flex-wrap gap-2">
             {ORIGENS.map((o) => (
               <Chip key={o} ativo={f.origem === o} onClick={() => setF((x) => ({ ...x, origem: x.origem === o ? "" : o }))}>
@@ -145,7 +145,7 @@ export default function FormCliente({
         </label>
 
         {erro && (
-          <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">
             {erro}{" "}
             {existente && (
               <a href={`/sistema/clientes/${existente}`} className="font-semibold underline">

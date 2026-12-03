@@ -1,4 +1,5 @@
 // Gera o relatório financeiro em PDF no navegador (jsPDF + autoTable).
+import { MARCA, rgbMarca } from "./marca";
 import { nomeCentro, nomeDono, type Caixinha, type Lancamento } from "./tipos";
 import { agrupar, dataBR, dinheiro, porCategoria, porMes, rotuloMes, totais } from "./formato";
 
@@ -13,7 +14,7 @@ export interface OpcoesRelatorio {
 
 type RGB = [number, number, number];
 const AZUL_ESCURO: RGB = [10, 22, 40];
-const AZUL: RGB = [43, 125, 233];
+const AZUL: RGB = rgbMarca();
 const VERDE: RGB = [16, 185, 129];
 const VERMELHO: RGB = [239, 68, 68];
 const CINZA: RGB = [100, 116, 139];
@@ -283,11 +284,11 @@ export async function gerarRelatorioPdf(o: OpcoesRelatorio) {
     doc.setTextColor(...CINZA);
     doc.setFont("helvetica", "normal");
     const H = doc.internal.pageSize.getHeight();
-    doc.text("Invertech Clima · Palmas-TO · Sistema interno", M, H - 8);
+    doc.text(`${MARCA.nome} · ${MARCA.cidade} · Sistema interno`, M, H - 8);
     doc.text(t(`Página ${i} de ${n}`), W - M, H - 8, { align: "right" });
   }
 
-  doc.save(`relatorio-financeiro-invertech_${o.de}_a_${o.ate}.pdf`);
+  doc.save(`relatorio-financeiro_${o.de}_a_${o.ate}.pdf`);
 }
 
 /** Planilha CSV (abre direto no Excel em português). */
@@ -315,7 +316,7 @@ export function baixarCsv(ls: Lancamento[], de: string, ate: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `lancamentos-invertech_${de}_a_${ate}.csv`;
+  a.download = `lancamentos_${de}_a_${ate}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -136,13 +136,13 @@ export default function Notificacoes({ variante = "cartao" }: { variante?: "cart
   if (variante === "faixa") {
     if (fechado || estado !== "desligado") return null;
     return (
-      <div className="flex items-center gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-3">
-        <BellRing className="h-6 w-6 shrink-0 text-sky-600" />
+      <div className="flex items-center gap-3 rounded-xl border border-linha bg-white p-3">
+        <BellRing className="h-5 w-5 shrink-0 text-marca" />
         <div className="min-w-0 flex-1 text-sm">
-          <p className="font-semibold text-slate-900">Receber avisos no celular</p>
+          <p className="font-semibold text-tinta">Receber avisos no celular</p>
           <p className="text-slate-600">Resumo do dia às 7h, lead novo, orçamento aprovado e recibo assinado.</p>
         </div>
-        <button className="btn btn-primario shrink-0 px-3 py-2 text-sm" onClick={ativar} disabled={ocupado}>
+        <button className="btn-primario shrink-0 min-h-9 px-3" onClick={ativar} disabled={ocupado}>
           {ocupado ? <Loader2 className="h-4 w-4 animate-spin" /> : "Ativar"}
         </button>
         <button
@@ -163,8 +163,8 @@ export default function Notificacoes({ variante = "cartao" }: { variante?: "cart
 
   return (
     <div className="cartao space-y-3 p-4 sm:p-5">
-      <h2 className="flex items-center gap-2 font-outfit font-semibold text-slate-900">
-        <Bell className="h-5 w-5 text-sky-600" /> Notificações neste celular
+      <h2 className="flex items-center gap-2 font-semibold text-tinta">
+        <Bell className="h-4 w-4 text-slate-400" /> Notificações neste celular
       </h2>
       <ul className="list-disc space-y-0.5 pl-5 text-sm text-slate-600">
         <li>Todo dia às 7h: serviços do dia, clientes para lembrar de higienização, contas vencendo</li>
@@ -172,15 +172,15 @@ export default function Notificacoes({ variante = "cartao" }: { variante?: "cart
       </ul>
 
       {estado === "carregando" && <p className="text-sm text-slate-500">Verificando…</p>}
-      {estado === "sem-servidor" && <p className="text-sm text-amber-700">As notificações ainda estão sendo configuradas no servidor.</p>}
+      {estado === "sem-servidor" && <p className="text-sm text-alerta">As notificações ainda estão sendo configuradas no servidor.</p>}
       {estado === "precisa-instalar" && (
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-alerta">
           No iPhone, primeiro instale o app na tela de início (botão abaixo) e abra por ele. Depois volte aqui e toque em Ativar.
         </p>
       )}
       {estado === "sem-suporte" && <p className="text-sm text-slate-500">Este navegador não aceita notificações. Use o Chrome no Android ou o app instalado no iPhone.</p>}
       {estado === "bloqueado" && (
-        <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+        <p className="rounded-xl bg-red-50 p-3 text-sm text-negativo">
           As notificações foram bloqueadas neste celular. Libere em Ajustes → Notificações (iPhone) ou no cadeado ao lado do endereço (Android) e recarregue.
         </p>
       )}
@@ -191,7 +191,7 @@ export default function Notificacoes({ variante = "cartao" }: { variante?: "cart
       )}
       {estado === "ligado" && (
         <div className="space-y-2">
-          <p className="text-sm font-medium text-emerald-700">✅ Ativado neste celular</p>
+          <p className="text-sm font-medium text-positivo">Ativado neste celular</p>
           <div className="flex flex-wrap gap-2">
             <button className="btn btn-secundario text-sm" onClick={() => testar(false)} disabled={ocupado}>
               Enviar teste

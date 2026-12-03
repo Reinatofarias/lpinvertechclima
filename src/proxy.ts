@@ -1,23 +1,33 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, tokenValido } from "@/lib/sistema/auth";
+import { SESSION_COOKIE, lerToken, podeAcessar } from "@/lib/sistema/auth";
 
-// Protege o sistema interno. O site público não passa por aqui.
+// Protege o sistema interno e separa o que cada perfil pode abrir. O site público não passa por aqui.
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const logado = await tokenValido(request.cookies.get(SESSION_COOKIE)?.value);
+  const sessao = await lerToken(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (pathname === "/login") {
-    if (logado) return NextResponse.redirect(new URL("/sistema", request.url));
+    if (sessao) return NextResponse.redirect(new URL("/sistema", request.url));
     return NextResponse.next();
   }
 
-  if (logado) return NextResponse.next();
-
-  if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ erro: "Sessão expirada. Entre de novo." }, { status: 401 });
+  if (!sessao) {
+    if (pathname.startsWith("/api/")) return NextResponse.json({ erro: "Sessão expirada. Entre de novo." }, { status: 401 });
+    return NextResponse.redirect(new URL("/login", request.url));
   }
-  const url = new URL("/login", request.url);
-  return NextResponse.redirect(url);
+
+  if (!podeAcessar(sessao.papel, pathname, request.method)) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ erro: "Seu perfil não tem acesso a isso. Fale com o administrador." }, { status: 403 });
+    }
+    return NextResponse.redirect(new URL("/sistema", request.url));
+  }
+
+  // As rotas conferem de novo com o perfil atualizado no banco
+  const h = new Headers(request.headers);
+  h.set("x-sis-caminho", pathname);
+  h.set("x-sis-metodo", request.method);
+  return NextResponse.next({ request: { headers: h } });
 }
 
 export const config = {

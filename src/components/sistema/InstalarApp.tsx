@@ -1,5 +1,7 @@
 "use client";
 
+import { MARCA } from "@/lib/sistema/marca";
+
 import { useEffect, useState } from "react";
 import { Download, Share, SquarePlus, X } from "lucide-react";
 
@@ -52,7 +54,7 @@ export default function InstalarApp({ variante = "faixa" }: { variante?: "faixa"
 
   if (info.instalado) {
     return variante === "cartao" ? (
-      <div className="cartao p-5 text-sm text-slate-600">✅ O aplicativo já está instalado neste aparelho.</div>
+      <div className="cartao p-5 text-sm text-slate-600">O aplicativo já está instalado neste aparelho.</div>
     ) : null;
   }
   if (fechado) return null;
@@ -78,21 +80,19 @@ export default function InstalarApp({ variante = "faixa" }: { variante?: "faixa"
   return (
     <>
       <div
-        className={`flex items-center gap-3 rounded-2xl bg-gradient-to-r from-[#0C2D6B] to-[#2B7DE9] p-4 text-white shadow-lg ${
-          variante === "faixa" ? "mb-5 lg:hidden" : ""
-        }`}
+        className={`flex items-center gap-3 rounded-xl border border-linha bg-white p-3 ${variante === "faixa" ? "lg:hidden" : ""}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/pwa/icone-192.png" alt="" className="h-11 w-11 shrink-0 rounded-xl" />
+        <img src="/pwa/icone-192.png" alt="" className="h-10 w-10 shrink-0 rounded-lg" />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold leading-tight">Instale o app no celular</p>
-          <p className="text-xs text-white/75">Abre direto da tela inicial, em tela cheia.</p>
+          <p className="text-sm font-medium text-tinta">Instale o app no celular</p>
+          <p className="text-xs text-slate-500">Abre direto da tela inicial, em tela cheia.</p>
         </div>
-        <button onClick={instalar} className="shrink-0 rounded-lg bg-white px-3 py-2 text-sm font-bold text-[#0C2D6B] active:scale-95">
+        <button onClick={instalar} className="btn-primario shrink-0 min-h-9 px-3">
           Instalar
         </button>
         {variante === "faixa" && (
-          <button onClick={fechar} aria-label="Fechar" className="shrink-0 p-1 text-white/70">
+          <button onClick={fechar} aria-label="Fechar" className="shrink-0 p-1 text-slate-400">
             <X size={18} />
           </button>
         )}
@@ -102,13 +102,13 @@ export default function InstalarApp({ variante = "faixa" }: { variante?: "faixa"
         <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
           <div className="absolute inset-0 bg-slate-900/60" onClick={() => setPassos(false)} />
           <div
-            className="relative w-full max-w-md rounded-t-2xl bg-white p-6 sm:rounded-2xl"
+            className="relative w-full max-w-md rounded-t-2xl bg-white p-6 sm:rounded-xl"
             style={{ paddingBottom: "calc(1.5rem + env(safe-area-inset-bottom))" }}
           >
             <button onClick={() => setPassos(false)} className="absolute right-4 top-4 p-1 text-slate-400" aria-label="Fechar">
               <X size={20} />
             </button>
-            <h2 className="font-outfit text-xl font-bold text-slate-900">Instalar no celular</h2>
+            <h2 className="text-xl font-semibold text-tinta">Instalar no celular</h2>
 
             {info.appInterno ? (
               <p className="mt-3 text-sm text-slate-600">
@@ -122,14 +122,14 @@ export default function InstalarApp({ variante = "faixa" }: { variante?: "faixa"
                 </Passo>
                 <Passo n={2}>
                   Toque no botão <b>Compartilhar</b>{" "}
-                  <Share size={18} className="inline -mt-1 text-[#2B7DE9]" /> (na barra de baixo ou de cima).
+                  <Share size={18} className="inline -mt-1 text-marca" /> (na barra de baixo ou de cima).
                 </Passo>
                 <Passo n={3}>
                   Role e toque em <b>Adicionar à Tela de Início</b>{" "}
-                  <SquarePlus size={18} className="inline -mt-1 text-[#2B7DE9]" />.
+                  <SquarePlus size={18} className="inline -mt-1 text-marca" />.
                 </Passo>
                 <Passo n={4}>
-                  Toque em <b>Adicionar</b>. O ícone da Invertech aparece na tela inicial.
+                  Toque em <b>Adicionar</b>. O ícone do {MARCA.nomeCurto} aparece na tela inicial.
                 </Passo>
               </ol>
             ) : (
@@ -142,7 +142,7 @@ export default function InstalarApp({ variante = "faixa" }: { variante?: "faixa"
                 </Passo>
                 <Passo n={3}>
                   Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>{" "}
-                  <Download size={18} className="inline -mt-1 text-[#2B7DE9]" />.
+                  <Download size={18} className="inline -mt-1 text-marca" />.
                 </Passo>
                 <Passo n={4}>
                   Confirme em <b>Instalar</b>.
@@ -162,7 +162,7 @@ export default function InstalarApp({ variante = "faixa" }: { variante?: "faixa"
 function Passo({ n, children }: { n: number; children: React.ReactNode }) {
   return (
     <li className="flex gap-3">
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-bold text-[#2B7DE9]">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-marca-suave text-sm font-semibold text-marca">
         {n}
       </span>
       <span className="pt-0.5">{children}</span>

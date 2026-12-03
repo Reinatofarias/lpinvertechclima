@@ -7,7 +7,11 @@ import {
   iguais,
   normalizarUsuario,
   senhaConfigurada,
+  sessaoPrincipal,
+  type Sessao,
 } from "@/lib/sistema/auth";
+import { banco } from "@/lib/sistema/db";
+import { entrarComUsuario } from "@/lib/sistema/usuarios";
 
 // POST /api/auth  → entrar
 export async function POST(request: Request) {
@@ -21,17 +25,28 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {}
-  const usuarioOk = iguais(normalizarUsuario(body.usuario ?? ""), USUARIO_PADRAO);
-  const senhaOk = iguais(body.senha ?? "", process.env.FINANCEIRO_SENHA ?? "");
+  const login = normalizarUsuario(body.usuario ?? "");
+  const senha = body.senha ?? "";
+  let sessao: Sessao | null = null;
+  if (iguais(login, USUARIO_PADRAO)) {
+    // login principal da empresa (senha da Vercel)
+    if (iguais(senha, process.env.FINANCEIRO_SENHA ?? "")) sessao = sessaoPrincipal();
+  } else if (login && senha) {
+    try {
+      sessao = await entrarComUsuario(await banco(), login, senha);
+    } catch {
+      return NextResponse.json({ erro: "Não foi possível conferir o login agora. Tente de novo." }, { status: 503 });
+    }
+  }
 
-  if (!usuarioOk || !senhaOk) {
+  if (!sessao) {
     // pequena espera para dificultar tentativas em série
     await new Promise((r) => setTimeout(r, 700));
     return NextResponse.json({ erro: "Usuário ou senha incorretos." }, { status: 401 });
   }
 
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(SESSION_COOKIE, await criarToken(), {
+  res.cookies.set(SESSION_COOKIE, await criarToken(sessao), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",

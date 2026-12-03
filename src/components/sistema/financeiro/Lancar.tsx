@@ -105,7 +105,7 @@ export default function Lancar({
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="cartao p-4 sm:p-6 space-y-5">
         {/* Saiu / Entrou */}
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+        <div className="grid grid-cols-2 gap-0.5 rounded-lg border border-linha p-0.5" role="radiogroup" aria-label="Tipo">
           {(["despesa", "receita"] as const).map((t) => (
             <button
               key={t}
@@ -114,12 +114,14 @@ export default function Lancar({
                 setTipo(t);
                 setCategoria(null);
               }}
-              className={`rounded-lg py-3 text-base font-semibold transition ${
+              aria-checked={tipo === t}
+              role="radio"
+              className={`rounded-md py-2.5 text-[15px] font-medium transition-colors ${
                 tipo === t
                   ? t === "despesa"
-                    ? "bg-white text-red-600 shadow-sm"
-                    : "bg-white text-emerald-600 shadow-sm"
-                  : "text-slate-500"
+                    ? "bg-red-50 text-negativo"
+                    : "bg-emerald-50 text-positivo"
+                  : "text-slate-500 hover:text-tinta"
               }`}
             >
               {t === "despesa" ? "Saiu dinheiro" : "Entrou dinheiro"}
@@ -135,8 +137,8 @@ export default function Lancar({
             placeholder="0,00"
             value={valor}
             onChange={(e) => setValor(mascaraValor(e.target.value))}
-            className={`w-full rounded-xl border-2 bg-white py-4 text-center font-outfit text-4xl font-bold outline-none transition placeholder:text-slate-300 focus:border-[#2B7DE9] ${
-              tipo === "despesa" ? "border-slate-200 text-red-600" : "border-slate-200 text-emerald-600"
+            className={`w-full rounded-xl border-2 bg-white py-4 text-center text-4xl font-semibold outline-none transition placeholder:text-slate-300 focus:border-marca ${
+              tipo === "despesa" ? "border-slate-200 text-negativo" : "border-slate-200 text-positivo"
             }`}
           />
         </div>
@@ -151,7 +153,7 @@ export default function Lancar({
               </Chip>
             ))}
             {categorias.length > LIMITE && (
-              <button type="button" onClick={() => setTodasCats(!todasCats)} className="chip border-dashed text-[#2B7DE9]">
+              <button type="button" onClick={() => setTodasCats(!todasCats)} className="chip border-dashed text-marca">
                 {todasCats ? "Menos" : `Mais categorias (${categorias.length - LIMITE})`}
               </button>
             )}
@@ -226,9 +228,9 @@ export default function Lancar({
           </label>
         </div>
 
-        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{erro}</p>}
+        {erro && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erro}</p>}
         {ok && (
-          <p className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-700">
+          <p className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm font-medium text-positivo">
             <Check size={16} /> {ok}
           </p>
         )}
@@ -237,9 +239,7 @@ export default function Lancar({
           type="button"
           onClick={lancar}
           disabled={salvando}
-          className={`flex w-full items-center justify-center gap-2 rounded-xl py-4 text-lg font-bold text-white shadow-lg transition active:scale-[0.99] disabled:opacity-60 ${
-            tipo === "despesa" ? "bg-[#2B7DE9] shadow-blue-500/20" : "bg-emerald-600 shadow-emerald-500/20"
-          }`}
+          className="btn-primario min-h-12 w-full text-base"
         >
           {salvando && <Loader2 size={20} className="animate-spin" />}
           {tipo === "despesa" ? "Lançar saída" : "Lançar entrada"}
@@ -249,8 +249,8 @@ export default function Lancar({
       {/* Últimos lançamentos */}
       <div className="cartao overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-4 sm:px-6">
-          <h3 className="font-outfit text-lg font-semibold text-slate-900">Últimos lançamentos</h3>
-          <button onClick={onVerMes} className="text-sm font-medium text-[#2B7DE9]">
+          <h3 className="text-lg font-semibold text-tinta">Últimos lançamentos</h3>
+          <button onClick={onVerMes} className="text-sm font-medium text-marca">
             Ver o mês
           </button>
         </div>
@@ -288,18 +288,18 @@ export function ItemLancamento({ l, onClick }: { l: Lancamento; onClick: () => v
     <li>
       <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3.5 text-left active:bg-slate-50 sm:px-6">
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-slate-900">{l.descricao}</p>
+          <p className="truncate font-semibold text-tinta">{l.descricao}</p>
           <p className="truncate text-sm text-slate-500">
             {dataBR(l.data).slice(0, 5)} · {nomeCentro(l)}
             {l.categoria_nome ? ` · ${l.categoria_nome}` : ""}
           </p>
           {l.status === "pendente" && (
-            <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
+            <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-alerta">
               Pendente
             </span>
           )}
         </div>
-        <span className={`shrink-0 font-outfit font-bold ${l.tipo === "receita" ? "text-emerald-600" : "text-red-600"}`}>
+        <span className={`shrink-0 font-semibold ${l.tipo === "receita" ? "text-positivo" : "text-negativo"}`}>
           {l.tipo === "receita" ? "+ " : "– "}
           {dinheiro(l.valor)}
         </span>

@@ -1,4 +1,4 @@
-// Service worker do sistema Invertech: só mostra as notificações (não guarda nada em cache).
+// Service worker do sistema: só mostra as notificações (não guarda nada em cache).
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
@@ -10,7 +10,7 @@ self.addEventListener("push", (e) => {
     d = { corpo: e.data ? e.data.text() : "" };
   }
   e.waitUntil(
-    self.registration.showNotification(d.titulo || "Invertech", {
+    self.registration.showNotification(d.titulo || "Aviso", {
       body: d.corpo || "",
       icon: "/pwa/icone-192.png",
       badge: "/pwa/icone-192.png",

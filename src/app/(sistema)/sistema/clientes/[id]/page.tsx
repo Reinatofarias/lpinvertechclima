@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import DetalheCliente from "@/components/sistema/clientes/DetalheCliente";
 
-export const metadata: Metadata = { title: "Cliente · Sistema Invertech Palmas" };
+export const metadata: Metadata = { title: "Cliente" };
 
 export default async function ClientePage({ params }: { params: Promise<{ id: string }> }) {
   const id = Number((await params).id);
