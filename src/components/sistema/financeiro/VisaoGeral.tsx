@@ -28,7 +28,9 @@ import {
   inicioMes,
   isoData,
   porCategoria,
+  porDia,
   porMes,
+  porSemana,
   rotuloMes,
   rotuloMesLongo,
   totais,
@@ -64,6 +66,7 @@ export default function VisaoGeral({
 }) {
   const [mes, setMes] = useState(() => inicioMes());
   const [centro, setCentro] = useState("todos");
+  const [escala, setEscala] = useState<"dia" | "semana" | "mes">("mes");
   const [editar, setEditar] = useState<Lancamento | null>(null);
 
   const mesISO = isoData(mes).slice(0, 7);
@@ -84,7 +87,22 @@ export default function VisaoGeral({
 
   const doMes = useMemo(() => dados.filter((l) => l.data.startsWith(mesISO)), [dados, mesISO]);
   const t = totais(doMes);
-  const serie = porMes(dados, de12, ate).map((g) => ({ ...g, rotulo: rotuloMes(g.nome) }));
+  const serie = useMemo(() => {
+    if (escala === "dia") {
+      // no dia a dia, a linha mostra o resultado acumulado do mês
+      let acc = 0;
+      return porDia(dados, mesISO).map((g) => {
+        acc += g.saldo;
+        return { ...g, saldo: acc, rotulo: String(Number(g.nome.slice(8))), dica: dataBR(g.nome) };
+      });
+    }
+    if (escala === "semana") {
+      return porSemana(dados, ate, 12).map((g) => ({ ...g, rotulo: `${g.nome.slice(8)}/${g.nome.slice(5, 7)}`, dica: `Semana de ${dataBR(g.nome)}` }));
+    }
+    return porMes(dados, de12, ate).map((g) => ({ ...g, rotulo: rotuloMes(g.nome), dica: rotuloMesLongo(g.nome) }));
+  }, [escala, dados, mesISO, ate, de12]);
+  const tituloGrafico =
+    escala === "dia" ? `Dia a dia em ${rotuloMesLongo(mesISO)}` : escala === "semana" ? "Entradas x saídas · últimas 12 semanas" : "Entradas x saídas · últimos 12 meses";
   const despesasCat = porCategoria(doMes, "despesa");
   const porCentro = agrupar(doMes, (l) => nomeCentro(l)).sort((a, b) => a.nome.localeCompare(b.nome));
 
@@ -157,12 +175,35 @@ export default function VisaoGeral({
 
           <div className="grid gap-6 lg:grid-cols-3">
             <div className="cartao p-4 sm:p-5 lg:col-span-2">
-              <h3 className="text-[15px] font-semibold">Entradas x saídas · últimos 12 meses</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[15px] font-semibold first-letter:uppercase">{tituloGrafico}</h3>
+                <div className="inline-flex gap-0.5 rounded-lg border border-linha bg-white p-0.5" role="radiogroup" aria-label="Ver por">
+                  {(
+                    [
+                      ["dia", "Dia"],
+                      ["semana", "Semana"],
+                      ["mes", "Mês"],
+                    ] as const
+                  ).map(([v, n]) => (
+                    <button
+                      key={v}
+                      role="radio"
+                      aria-checked={escala === v}
+                      onClick={() => setEscala(v)}
+                      className={`rounded-md px-2.5 py-1 text-[13px] font-medium transition-colors ${
+                        escala === v ? "bg-marca-suave text-marca-tinta" : "text-slate-600 hover:text-tinta"
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="mt-4 h-72">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={serie} margin={{ left: 0, right: 8, top: 8 }}>
                     <CartesianGrid vertical={false} stroke="#eceff3" />
-                    <XAxis dataKey="rotulo" tick={{ fontSize: 12, fill: "#64748b" }} tickLine={false} axisLine={false} />
+                    <XAxis dataKey="rotulo" tick={{ fontSize: 12, fill: "#64748b" }} tickLine={false} axisLine={false} minTickGap={escala === "dia" ? 6 : 2} />
                     <YAxis
                       tickFormatter={(v) => eixo(Number(v))}
                       tick={{ fontSize: 11, fill: "#64748b" }}
@@ -170,11 +211,16 @@ export default function VisaoGeral({
                       axisLine={false}
                       width={56}
                     />
-                    <Tooltip formatter={(v) => dinheiro(Number(v))} contentStyle={TOOLTIP} cursor={{ fill: "#f3f5f7" }} />
+                    <Tooltip
+                      formatter={(v) => dinheiro(Number(v))}
+                      labelFormatter={(_, p) => (p?.[0]?.payload as { dica?: string } | undefined)?.dica ?? ""}
+                      contentStyle={TOOLTIP}
+                      cursor={{ fill: "#f3f5f7" }}
+                    />
                     <Legend wrapperStyle={{ fontSize: 12, color: "#3a4756" }} iconType="circle" iconSize={8} />
-                    <Bar dataKey="entradas" name="Entradas" fill={COR_ENTRADA} radius={[4, 4, 0, 0]} maxBarSize={18} />
-                    <Bar dataKey="saidas" name="Saídas" fill={COR_SAIDA} radius={[4, 4, 0, 0]} maxBarSize={18} />
-                    <Line dataKey="saldo" name="Resultado" stroke={COR_SALDO} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                    <Bar dataKey="entradas" name="Entradas" fill={COR_ENTRADA} radius={[4, 4, 0, 0]} maxBarSize={escala === "dia" ? 10 : 18} />
+                    <Bar dataKey="saidas" name="Saídas" fill={COR_SAIDA} radius={[4, 4, 0, 0]} maxBarSize={escala === "dia" ? 10 : 18} />
+                    <Line dataKey="saldo" name={escala === "dia" ? "Resultado acumulado" : "Resultado"} stroke={COR_SALDO} strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
                   </ComposedChart>
                 </ResponsiveContainer>
               </div>

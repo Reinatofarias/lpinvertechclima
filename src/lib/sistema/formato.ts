@@ -172,6 +172,38 @@ export function porMes(ls: Lancamento[], de: string, ate: string): LinhaGrupo[] 
   );
 }
 
+const isoDia = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** Um ponto por dia do mês ("2026-12"). */
+export function porDia(ls: Lancamento[], mesISO: string): LinhaGrupo[] {
+  const g = new Map(agrupar(ls, (l) => l.data.slice(0, 10)).map((x) => [x.nome, x]));
+  const [y, m] = mesISO.split("-").map(Number);
+  const dias = new Date(y, m, 0).getDate();
+  return Array.from({ length: dias }, (_, i) => {
+    const k = `${mesISO}-${pad(i + 1)}`;
+    return g.get(k) ?? { nome: k, entradas: 0, saidas: 0, saldo: 0, qtd: 0 };
+  });
+}
+
+/** Segunda-feira da semana de uma data ISO. */
+function inicioSemana(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+  return isoDia(dt);
+}
+
+/** Um ponto por semana (segunda a domingo), as últimas `n` semanas até `ate`. */
+export function porSemana(ls: Lancamento[], ate: string, n = 12): LinhaGrupo[] {
+  const g = new Map(agrupar(ls, (l) => inicioSemana(l.data)).map((x) => [x.nome, x]));
+  const [y, m, d] = inicioSemana(ate).split("-").map(Number);
+  return Array.from({ length: n }, (_, i) => {
+    const dt = new Date(y, m - 1, d - 7 * (n - 1 - i));
+    const k = isoDia(dt);
+    return g.get(k) ?? { nome: k, entradas: 0, saidas: 0, saldo: 0, qtd: 0 };
+  });
+}
+
 /** Soma por categoria de um tipo, do maior para o menor. */
 export function porCategoria(ls: Lancamento[], tipo: "receita" | "despesa") {
   const m = new Map<string, number>();
