@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { banco } from "@/lib/sistema/db";
+import { avancarAte } from "@/lib/sistema/crmServidor";
 import { assinarRecibo, carregarOrdem, paraPublica } from "@/lib/sistema/ordensServidor";
 import { enviarAviso } from "@/lib/sistema/push";
 
@@ -39,8 +40,8 @@ export async function POST(request: Request, ctx: Ctx) {
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
   try {
     const db = await banco();
-    const [o] = await db<{ id: number; status: string; cliente: string; tipo: string; valor: number }[]>`
-      select o.id, o.status, c.nome as cliente, o.tipo_servico as tipo, o.valor_total::float8 as valor
+    const [o] = await db<{ id: number; status: string; cliente_id: number; cliente: string; tipo: string; valor: number }[]>`
+      select o.id, o.status, o.cliente_id, c.nome as cliente, o.tipo_servico as tipo, o.valor_total::float8 as valor
       from ordens o join clientes c on c.id = o.cliente_id where o.token_publico = ${token}`;
     if (!o || o.status === "cancelado") return NextResponse.json({ erro: "Link inválido ou expirado." }, { status: 404 });
 
@@ -50,6 +51,7 @@ export async function POST(request: Request, ctx: Ctx) {
       await db`update ordens set status = case when agendado_para is null then 'aprovado' else 'agendado' end,
         aprovado_em = now(), aprovado_por_nome = ${nome}, atualizado_em = now()
         where id = ${o.id} and status = 'orcamento'`;
+      await avancarAte(db, o.cliente_id, "ganho", `Orçamento aprovado pelo cliente (${nome})`);
       after(() =>
         enviarAviso(db, {
           titulo: "Orçamento aprovado pelo cliente",

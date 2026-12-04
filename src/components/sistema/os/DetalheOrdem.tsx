@@ -1,5 +1,6 @@
 "use client";
 
+import Chegada from "./Chegada";
 import { useSessao } from "../sessao";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -242,6 +243,17 @@ export default function DetalheOrdem({ id }: { id: number }) {
         </p>
       )}
       {erroAcao && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erroAcao}</p>}
+
+      {["aprovado", "agendado", "em_andamento"].includes(o.status) && (
+        <Chegada
+          ordemId={o.id}
+          cliente={o.cliente_nome}
+          telefone={o.cliente_telefone}
+          tecnico={o.tecnico_nome}
+          servico={o.tipo_servico}
+          onMudou={recarregar}
+        />
+      )}
 
       {/* Próximo passo */}
       <div className="cartao space-y-2.5 p-4 sm:p-5">

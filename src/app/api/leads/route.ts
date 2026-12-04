@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { banco } from "@/lib/sistema/db";
+import { moverEtapa } from "@/lib/sistema/crmServidor";
 import { origemDoLead, soDigitos } from "@/lib/sistema/clientes";
 import { enviarAviso } from "@/lib/sistema/push";
 
@@ -48,10 +49,17 @@ export async function POST(request: Request) {
     const jaEraCliente = Boolean(cliente);
     if (!cliente) {
       [cliente] = await db<{ id: number }[]>`
-        insert into clientes (nome, telefone, telefone_digitos, status, origem, origem_detalhe)
-        values (${nome}, ${telefone}, ${digitos}, 'lead', ${origem},
+        insert into clientes (nome, telefone, telefone_digitos, status, etapa, etapa_em, origem, origem_detalhe)
+        values (${nome}, ${telefone}, ${digitos}, 'lead', 'novo', now(), ${origem},
           ${db.json({ ...utm, pagina, pagina_url: txt(b.pagina_origem, 300), campanha: txt(b.campanha) })})
         returning id`;
+    }
+    // histórico do CRM (quem já tinha sido descartado volta para "Novos")
+    await db`insert into crm_atividades (cliente_id, tipo, texto, usuario)
+      values (${cliente.id}, 'site', ${`${jaEraCliente ? "Chamou de novo" : "Chegou"} pelo site · ${origem}${pagina ? ` · ${pagina}` : ""}`}, 'Site')`;
+    if (jaEraCliente) {
+      const [c] = await db<{ etapa: string | null }[]>`select etapa from clientes where id = ${cliente.id}`;
+      if (c?.etapa === "desqualificado") await moverEtapa(db, cliente.id, "novo", {}, null, "Voltou a chamar pelo site");
     }
     await db`
       insert into leads_site (cliente_id, nome, telefone, pagina, origem, campanha,

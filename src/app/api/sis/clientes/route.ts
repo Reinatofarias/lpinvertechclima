@@ -65,9 +65,10 @@ export async function POST(request: Request) {
     }
     const [row] = await db<{ id: number }[]>`
       insert into clientes (nome, telefone, telefone_digitos, email, documento, tipo, endereco, bairro, cidade,
-        referencia, observacao, status, origem)
+        referencia, observacao, status, origem, etapa, etapa_em)
       values (${v.nome}, ${v.telefone}, ${v.telefone_digitos}, ${v.email}, ${v.documento}, ${v.tipo}, ${v.endereco},
-        ${v.bairro}, ${v.cidade}, ${v.referencia}, ${v.observacao}, ${v.status}, ${v.origem})
+        ${v.bairro}, ${v.cidade}, ${v.referencia}, ${v.observacao}, ${v.status}, ${v.origem},
+        ${v.status === "lead" ? "novo" : v.status === "perdido" ? "desqualificado" : null}, ${v.status === "cliente" ? null : new Date()})
       returning id`;
     return NextResponse.json({ ok: true, id: row.id });
   } catch (e) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { excluirOrdens } from "@/lib/sistema/exclusoes";
 import { banco } from "@/lib/sistema/db";
+import { avancarAte } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { assinarRecibo, carregarOrdem, validarOrdem } from "@/lib/sistema/ordensServidor";
 
@@ -75,8 +76,8 @@ export async function PATCH(request: Request, ctx: Ctx) {
   } catch {}
   try {
     const db = await banco();
-    const [o] = await db<{ status: string; lancamento_id: number | null; recibo_assinado_em: string | null; pago: boolean }[]>`
-      select status, lancamento_id, recibo_assinado_em, pago from ordens where id = ${id}`;
+    const [o] = await db<{ status: string; lancamento_id: number | null; recibo_assinado_em: string | null; pago: boolean; cliente_id: number }[]>`
+      select status, lancamento_id, recibo_assinado_em, pago, cliente_id from ordens where id = ${id}`;
     if (!o) return NextResponse.json({ erro: "Serviço não encontrado." }, { status: 404 });
     const erro = (m: string) => NextResponse.json({ erro: m }, { status: 409 });
 
@@ -85,6 +86,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
         if (o.status !== "orcamento") return erro("Só orçamentos podem ser aprovados.");
         await db`update ordens set status = case when agendado_para is null then 'aprovado' else 'agendado' end,
           aprovado_em = now(), aprovado_por_nome = coalesce(aprovado_por_nome, 'Equipe'), atualizado_em = now() where id = ${id}`;
+        await avancarAte(db, o.cliente_id, "ganho", "Orçamento aprovado");
         break;
       case "agendar": {
         if (["concluido", "cancelado"].includes(o.status)) return erro("Esse serviço já foi encerrado.");

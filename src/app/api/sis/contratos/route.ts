@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
+import { avancarAte } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { validarContrato } from "./validar";
 
@@ -50,6 +51,7 @@ export async function POST(request: Request) {
         ${v.periodicidade_meses}, ${v.proxima_visita}::date, ${v.responsavel_tecnico}, ${v.observacao})
       returning id`;
     await db`update clientes set status = 'cliente' where id = ${v.cliente_id} and status = 'lead'`;
+    await avancarAte(db, v.cliente_id, "ganho", "Contrato PMOC fechado");
     return NextResponse.json({ ok: true, id: row.id });
   } catch (e) {
     return erroBanco(e);

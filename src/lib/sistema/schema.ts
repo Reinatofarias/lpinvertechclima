@@ -213,6 +213,51 @@ export async function criarEstruturaServicos(db: Sql) {
       ultimo_acesso timestamptz
     )`;
 
+  // CRM: etapa do lead no funil, responsável e histórico de contatos
+  await db`alter table clientes add column if not exists etapa text`;
+  await db`alter table clientes add column if not exists etapa_em timestamptz`;
+  await db`alter table clientes add column if not exists motivo_perda text`;
+  await db`alter table clientes add column if not exists responsavel_id integer references fin_pessoas(id) on delete set null`;
+  await db`alter table clientes add column if not exists proximo_contato date`;
+  await db`alter table clientes add column if not exists primeiro_contato_em timestamptz`;
+  await db`alter table clientes add column if not exists ultimo_contato_em timestamptz`;
+  await db`create index if not exists clientes_etapa_idx on clientes (etapa, etapa_em desc)`;
+  // leads antigos entram no funil
+  await db`
+    update clientes c set etapa = case
+        when c.status = 'perdido' then 'desqualificado'
+        when exists (select 1 from ordens o where o.cliente_id = c.id) then 'orcamento'
+        else 'novo' end,
+      etapa_em = coalesce(c.etapa_em, c.criado_em)
+    where c.etapa is null and c.status in ('lead','perdido')`;
+  await db`
+    create table if not exists crm_atividades (
+      id serial primary key,
+      cliente_id integer not null references clientes(id) on delete cascade,
+      tipo text not null,
+      texto text,
+      de_etapa text,
+      para_etapa text,
+      usuario text,
+      pessoa_id integer references fin_pessoas(id) on delete set null,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`create index if not exists crm_atividades_cli_idx on crm_atividades (cliente_id, criado_em desc)`;
+
+  // Técnico a caminho / chegou: hora e localização
+  await db`
+    create table if not exists ordem_checkins (
+      id serial primary key,
+      ordem_id integer not null references ordens(id) on delete cascade,
+      tipo text not null check (tipo in ('a_caminho','chegou','saiu')),
+      lat double precision,
+      lng double precision,
+      precisao double precision,
+      usuario text,
+      pessoa_id integer references fin_pessoas(id) on delete set null,
+      criado_em timestamptz not null default now()
+    )`;
+
   // Celulares que ativaram as notificações
   await db`
     create table if not exists push_inscricoes (

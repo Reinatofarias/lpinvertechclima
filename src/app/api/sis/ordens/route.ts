@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
+import { avancarAte } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { listarOrdens, novoToken, validarOrdem } from "@/lib/sistema/ordensServidor";
 
@@ -53,6 +54,8 @@ export async function POST(request: Request) {
         ${v.garantia_dias}, ${db.json(v.checklist as never)}, ${v.observacao_cliente}, ${v.contrato_id}, ${novoToken()},
         ${aprovado ? db`now()` : null}, ${criadoPor})
       returning id, token_publico`;
+    // CRM: lead com orçamento feito
+    await avancarAte(db, v.cliente_id, aprovado ? "ganho" : "orcamento", aprovado ? "Serviço criado já aprovado" : "Orçamento criado");
     return NextResponse.json({ ok: true, id: row.id, token: row.token_publico });
   } catch (e) {
     return erroBanco(e);

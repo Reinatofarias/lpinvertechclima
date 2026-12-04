@@ -8,6 +8,7 @@ import {
   FileSignature,
   FileText,
   Home,
+  Kanban,
   Package,
   PiggyBank,
   Settings,
@@ -49,6 +50,7 @@ export const GRUPOS: Grupo[] = [
     nome: "Operação",
     secoes: [
       { href: "/sistema/agenda", nome: "Agenda e serviços", curto: "Agenda", ajuda: "Orçamentos, serviços marcados e concluídos", icone: CalendarDays, tecla: "a", sinonimos: "os ordem orçamento serviço" },
+      { href: "/sistema/crm", nome: "Funil de leads", curto: "Funil", ajuda: "Leads do site em etapas: contato, qualificação e fechamento", icone: Kanban, tecla: "u", sinonimos: "crm kanban lead qualificado desqualificado vendas" },
       { href: "/sistema/manutencoes", nome: "Lembretes de limpeza", curto: "Lembretes", ajuda: "Clientes que precisam de nova higienização", icone: BellRing, tecla: "l", sinonimos: "manutenção higienização limpeza" },
       { href: "/sistema/clientes", nome: "Clientes e leads", curto: "Clientes", ajuda: "Cadastro, aparelhos e histórico de cada cliente", icone: Users, tecla: "c", sinonimos: "lead contato" },
     ],
@@ -76,7 +78,7 @@ export const SECOES: Secao[] = GRUPOS.flatMap((g) => g.secoes);
 export const secao = (href: string) => SECOES.find((s) => s.href === href)!;
 
 /** Barra de baixo do celular: 2 seções, o botão Novo no meio, 1 seção e "Mais". */
-export const BARRA: Secao[] = [secao("/sistema"), secao("/sistema/agenda"), secao("/sistema/clientes")];
+export const BARRA: Secao[] = [secao("/sistema"), secao("/sistema/agenda"), secao("/sistema/crm")];
 
 export interface AcaoNova {
   href: string;

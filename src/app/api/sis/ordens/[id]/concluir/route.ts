@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
+import { avancarAte } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { tipoServico } from "@/lib/sistema/ordens";
 
@@ -92,6 +93,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
       // 5. Lead vira cliente
       await tx`update clientes set status = 'cliente', atualizado_em = now() where id = ${o.cliente_id} and status <> 'cliente'`;
+      await avancarAte(tx, o.cliente_id, "ganho", "Serviço concluído");
 
       // 6. Baixa no estoque das peças usadas
       for (const it of o.itens ?? []) {
