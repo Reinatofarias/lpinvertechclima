@@ -89,17 +89,15 @@ export default function LeadModal() {
       const isPmocPage = pathname.includes("pmoc-palmas");
       const webhookUrl = isPmocPage ? PMOC_MAKE_WEBHOOK_URL : MAKE_WEBHOOK_URL;
       const nomePagina = getPageName(pathname);
-      const isBlackFriday = nomePagina === "Black Friday";
 
       const payload = {
         nome: name.trim(),
         telefone: formattedPhone,
         data: new Date().toLocaleString("pt-BR", { timeZone: "America/Araguaina" }), // Palmas timezone
-        // Na Black Friday a origem já começa com "Black Friday" para destacar na planilha
-        origem: isBlackFriday ? `Black Friday | ${ctaLocation || "pagina"}` : ctaLocation || "unknown",
+        origem: ctaLocation || "unknown",
         pagina_origem: typeof window !== "undefined" ? window.location.href : "",
         nome_pagina: nomePagina,
-        campanha: isBlackFriday ? "Black Friday" : "",
+        campanha: "",
         // Origem do anúncio (gclid/UTMs) para conversão offline e qualificação
         ...getAttribution(),
       };

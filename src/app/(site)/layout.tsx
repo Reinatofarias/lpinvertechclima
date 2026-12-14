@@ -4,7 +4,6 @@ import Script from "next/script";
 import "../globals.css";
 import { LeadModalProvider } from "@/context/LeadModalContext";
 import LeadModal from "@/components/ui/LeadModal";
-import BlackFridayPromo from "@/components/blackfriday/BlackFridayPromo";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -147,7 +146,6 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         <LeadModalProvider>
           {children}
           <LeadModal />
-          <BlackFridayPromo />
         </LeadModalProvider>
 
         {/* Origo Lab: visitas ao vivo, leads, WhatsApp, ligações, mapa de calor */}
