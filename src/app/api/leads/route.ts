@@ -1,7 +1,8 @@
 import { NextResponse, after } from "next/server";
 import { banco } from "@/lib/sistema/db";
 import { moverEtapa } from "@/lib/sistema/crmServidor";
-import { origemDoLead, soDigitos } from "@/lib/sistema/clientes";
+import { origemDoLead } from "@/lib/sistema/clientes";
+import { validarCelular, validarNome } from "@/lib/validacaoLead";
 import { enviarAviso } from "@/lib/sistema/push";
 
 // Recebe uma CÓPIA do lead do pop-up do site (o Make e o WhatsApp continuam iguais).
@@ -21,10 +22,13 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ ok: false }, { status: 400 });
   }
-  const nome = txt(b.nome, 120);
-  const telefone = txt(b.telefone, 30);
-  const digitos = soDigitos(telefone ?? "");
-  if (!nome || digitos.length < 10) return NextResponse.json({ ok: false }, { status: 400 });
+  // mesma regra do pop-up: nome real e celular brasileiro válido (WhatsApp)
+  const nomeOk = validarNome(txt(b.nome, 120) ?? "");
+  const telOk = validarCelular(txt(b.telefone, 30) ?? "");
+  if (!nomeOk.ok || !telOk.ok) return NextResponse.json({ ok: false }, { status: 400 });
+  const nome = nomeOk.nome;
+  const telefone = telOk.formatado;
+  const digitos = telOk.digitos;
 
   const utm = {
     utm_source: txt(b.utm_source),
