@@ -9,6 +9,7 @@ import { trackCtaClick, trackLeadSubmit } from "@/lib/analytics";
 import { getAttribution } from "@/lib/attribution";
 import { getPersonalizedWhatsappUrl } from "@/lib/utils";
 import { getLeadStorageKey, getPageName } from "@/lib/leadStorage";
+import { validarCelular, validarNome } from "@/lib/validacaoLead";
 
 export default function LeadModal() {
   const { isOpen, targetUrl, ctaLocation, closeLeadModal, setHasCapturedLead } = useLeadModal();
@@ -57,30 +58,20 @@ export default function LeadModal() {
     e.preventDefault();
     setError("");
 
-    if (!name.trim()) {
-      setError("Por favor, insira seu nome completo.");
+    const nomeOk = validarNome(name);
+    if (!nomeOk.ok) {
+      setError(nomeOk.erro);
       return;
     }
 
-    let digits = phone.replace(/\D/g, "");
-    
-    // Remove country code 55 if present (e.g. if skipped from UI somehow)
-    if (digits.startsWith("55") && digits.length >= 12) {
-      digits = digits.slice(2);
-    }
-
-    // Force 9-digit mobile number format if they entered 10 digits (DDD + 8 digits)
-    if (digits.length === 10) {
-      digits = digits.slice(0, 2) + "9" + digits.slice(2);
-    }
-
-    if (digits.length < 11) {
-      setError("Por favor, insira um telefone celular válido com DDD.");
+    const telOk = validarCelular(phone);
+    if (!telOk.ok) {
+      setError(telOk.erro);
       return;
     }
-
-    // Standard normalized format: (XX) XXXXX-XXXX
-    const formattedPhone = `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+    const digits = telOk.digitos;
+    const formattedPhone = telOk.formatado;
+    const nomeLimpo = nomeOk.nome;
 
     setIsLoading(true);
 
@@ -91,7 +82,7 @@ export default function LeadModal() {
       const nomePagina = getPageName(pathname);
 
       const payload = {
-        nome: name.trim(),
+        nome: nomeLimpo,
         telefone: formattedPhone,
         data: new Date().toLocaleString("pt-BR", { timeZone: "America/Araguaina" }), // Palmas timezone
         origem: ctaLocation || "unknown",
@@ -122,7 +113,7 @@ export default function LeadModal() {
       // 2. Save capture state in localStorage
       const storageKey = getLeadStorageKey(pathname);
       localStorage.setItem(storageKey, "true");
-      localStorage.setItem("invertech_lead_name", name.trim());
+      localStorage.setItem("invertech_lead_name", nomeLimpo);
       setHasCapturedLead(true);
 
       // 3. Trigger GTM tracking when the lead is actually dispatched to WhatsApp
@@ -131,7 +122,7 @@ export default function LeadModal() {
       trackCtaClick("whatsapp", ctaLocation || "modal", "WhatsApp Lead Form Submitted");
 
       // 4. Personalize the WhatsApp URL with the user's name
-      const personalizedUrl = getPersonalizedWhatsappUrl(targetUrl, name.trim());
+      const personalizedUrl = getPersonalizedWhatsappUrl(targetUrl, nomeLimpo);
 
       // 5. Open WhatsApp URL in a new tab using a temporary link element to ensure GTM Link Click trigger fires (wa.me click event)
       if (typeof window !== "undefined") {
@@ -235,6 +226,8 @@ export default function LeadModal() {
                     <input
                       type="text"
                       id="lead-name"
+                      maxLength={80}
+                      autoComplete="name"
                       required
                       placeholder="Ex: Carlos Silva"
                       value={name}
