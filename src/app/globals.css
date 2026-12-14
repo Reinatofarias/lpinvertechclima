@@ -107,23 +107,6 @@ body {
 }
 
 /* ============================================
-   Black Friday — faixa corrida
-   ============================================ */
-
-@keyframes bf-marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-
-.bf-marquee {
-  animation: bf-marquee 28s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bf-marquee { animation: none; }
-}
-
-/* ============================================
    Sistema interno (/login, /sistema) — design system
    A cor da marca vem de src/lib/sistema/marca.ts (variáveis --marca*).
    ============================================ */
