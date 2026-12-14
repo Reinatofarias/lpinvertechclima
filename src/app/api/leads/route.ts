@@ -4,9 +4,11 @@ import { moverEtapa } from "@/lib/sistema/crmServidor";
 import { origemDoLead } from "@/lib/sistema/clientes";
 import { validarCelular, validarNome } from "@/lib/validacaoLead";
 import { enviarAviso } from "@/lib/sistema/push";
+import { enviarParaMake } from "@/lib/makeWebhook";
 
-// Recebe uma CÓPIA do lead do pop-up do site (o Make e o WhatsApp continuam iguais).
+// Recebe o lead do pop-up do site: valida, repassa para o Make (planilha) e grava no CRM.
 // Público, sem login: só cria/atualiza o lead e nunca devolve dados.
+// O WhatsApp continua sendo aberto pelo navegador depois da resposta.
 
 const txt = (x: unknown, max = 200) => {
   const s = typeof x === "string" ? x.trim().slice(0, max) : "";
@@ -41,12 +43,18 @@ export async function POST(request: Request) {
   const origem = origemDoLead(utm);
   const pagina = txt(b.nome_pagina, 80);
 
+  // 1. Make / planilha: mesmo payload de antes, com nome e telefone já corrigidos.
+  // Vai antes do banco para a planilha não depender do sistema interno.
+  const pmoc = (txt(b.pagina_origem, 300) ?? "").includes("pmoc-palmas") || pagina === "PMOC Palmas";
+  const makeOk = await enviarParaMake(pmoc, { ...b, nome, telefone });
+
+  // 2. CRM interno
   try {
     const db = await banco();
     // ignora envios repetidos do mesmo telefone em 2 minutos (clique duplo)
     const repetido = await db`
       select 1 from leads_site where telefone = ${digitos} and criado_em > now() - interval '2 minutes' limit 1`;
-    if (repetido.length) return NextResponse.json({ ok: true });
+    if (repetido.length) return NextResponse.json({ ok: true, make: makeOk });
 
     let [cliente] = await db<{ id: number }[]>`
       select id from clientes where telefone_digitos = ${digitos} order by id limit 1`;
@@ -81,9 +89,10 @@ export async function POST(request: Request) {
         tag: `lead-${clienteId}`,
       }).catch(() => 0),
     );
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, make: makeOk });
   } catch (e) {
     console.error("[leads]", e);
-    return NextResponse.json({ ok: false }, { status: 500 });
+    // se o Make recebeu, o lead não se perdeu: o site segue para o WhatsApp
+    return NextResponse.json({ ok: makeOk, make: makeOk }, { status: makeOk ? 200 : 500 });
   }
 }

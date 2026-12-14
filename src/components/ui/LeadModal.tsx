@@ -4,7 +4,6 @@ import { useState, useEffect, FormEvent } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, User, Phone, MessageCircle, Loader2 } from "lucide-react";
 import { useLeadModal } from "@/context/LeadModalContext";
-import { MAKE_WEBHOOK_URL, PMOC_MAKE_WEBHOOK_URL } from "@/lib/constants";
 import { trackCtaClick, trackLeadSubmit } from "@/lib/analytics";
 import { getAttribution } from "@/lib/attribution";
 import { getPersonalizedWhatsappUrl } from "@/lib/utils";
@@ -77,8 +76,6 @@ export default function LeadModal() {
 
     try {
       const pathname = typeof window !== "undefined" ? window.location.pathname : "";
-      const isPmocPage = pathname.includes("pmoc-palmas");
-      const webhookUrl = isPmocPage ? PMOC_MAKE_WEBHOOK_URL : MAKE_WEBHOOK_URL;
       const nomePagina = getPageName(pathname);
 
       const payload = {
@@ -93,23 +90,20 @@ export default function LeadModal() {
         ...getAttribution(),
       };
 
-      // Cópia do lead para o sistema interno da Invertech (em segundo plano:
-      // não espera resposta e, se falhar, o Make e o WhatsApp seguem normais)
-      fetch("/api/leads", {
+      // O servidor valida o lead de novo e repassa para o Make (planilha) e o CRM.
+      // As URLs do Make ficam só no servidor, fora do alcance de robôs.
+      const response = await fetch("/api/leads", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-        keepalive: true,
-      }).catch(() => {});
-
-      const response = await fetch(webhookUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(payload),
       });
-      
+      if (response.status === 400) {
+        setError("Confira seu nome e WhatsApp e tente novamente.");
+        return;
+      }
+      // Qualquer outra falha do servidor não segura o cliente: o WhatsApp abre mesmo assim.
+      if (!response.ok) console.error("Erro ao registrar lead:", response.status);
+
       // 2. Save capture state in localStorage
       const storageKey = getLeadStorageKey(pathname);
       localStorage.setItem(storageKey, "true");
@@ -139,7 +133,7 @@ export default function LeadModal() {
       // 6. Close the modal
       closeLeadModal();
     } catch (err) {
-      console.error("Erro ao enviar webhook do Make:", err);
+      console.error("Erro ao enviar lead:", err);
       setError("Ocorreu um erro ao conectar. Tente novamente.");
     } finally {
       setIsLoading(false);
