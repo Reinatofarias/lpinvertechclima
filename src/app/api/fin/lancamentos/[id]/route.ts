@@ -61,14 +61,23 @@ export async function PATCH(request: Request, ctx: Ctx) {
   }
 }
 
-// DELETE /api/fin/lancamentos/:id
-export async function DELETE(_request: Request, ctx: Ctx) {
+// DELETE /api/fin/lancamentos/:id            → só este lançamento
+// DELETE /api/fin/lancamentos/:id?todas=1    → todas as parcelas da mesma compra parcelada
+export async function DELETE(request: Request, ctx: Ctx) {
   const negado = await exigirSessao();
   if (negado) return negado;
   const id = await idDe(ctx);
   if (!id) return NextResponse.json({ erro: "Lançamento inválido." }, { status: 400 });
+  const todas = new URL(request.url).searchParams.get("todas") === "1";
   try {
     const db = await banco();
+    if (todas) {
+      const res = await db`
+        delete from fin_lancamentos
+        where id = ${id}
+           or parcelamento_id = (select parcelamento_id from fin_lancamentos where id = ${id} and parcelamento_id is not null)`;
+      return NextResponse.json({ ok: true, excluidos: res.count });
+    }
     await db`delete from fin_lancamentos where id = ${id}`;
     return NextResponse.json({ ok: true });
   } catch (e) {

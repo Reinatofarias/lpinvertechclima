@@ -6,6 +6,8 @@ import { nomeCentro, type Lancamento } from "@/lib/sistema/tipos";
 import { dataBR, dinheiro, hojeISO, mascaraValor, periodoMes, valorDaMascara } from "@/lib/sistema/formato";
 import { Carregando, Chip, Vazio, api, lerQuemLancou, salvarQuemLancou, useLancamentos, type Cadastros } from "./comum";
 import FormLancamento from "./FormLancamento";
+import { CamposParcelamento, EtiquetaParcela } from "./Parcelamento";
+import { ehCredito, lerDiasFatura, preverParcelas, salvarDiasFatura } from "@/lib/sistema/parcelamento";
 
 // Lançamento rápido, no estilo app: tudo em botões de toque.
 
@@ -40,6 +42,14 @@ export default function Lancar({
   const [editar, setEditar] = useState<Lancamento | null>(null);
 
   const [todasCats, setTodasCats] = useState(false);
+
+  // Compra parcelada no cartão (dias da fatura lembrados para cada dono do gasto)
+  const [parc, setParc] = useState(() => ({ parcelado: false, parcelas: "2", ...diasFatura("empresa") }));
+  const parcelado = tipo === "despesa" && ehCredito(forma) && parc.parcelado;
+  function mudarDono(d: string) {
+    setDeQuem(d);
+    setParc((x) => ({ ...x, ...diasFatura(d) }));
+  }
 
   // Últimos lançamentos (mês atual)
   const params = useMemo(() => ({ ...periodoMes(), v: String(versao) }), [versao]);
@@ -78,20 +88,30 @@ export default function Lancar({
           valor: v,
           descricao: descricao.trim() || cat?.nome || (tipo === "receita" ? "Entrada" : "Saída"),
           data,
-          status: pago ? "pago" : "pendente",
+          status: pago || parcelado ? "pago" : "pendente",
           centro: deQuem === "empresa" ? "empresa" : "pessoal",
           pessoa_id: deQuem === "empresa" ? null : Number(deQuem),
           categoria_id: catSelecionada,
           forma_pagamento: forma || null,
           lancado_por_id: Number(quemLancou),
+          ...(parcelado ? { ...parc, parcelado: true } : {}),
         }),
       });
       salvarQuemLancou(quemLancou);
-      setOk(`${tipo === "receita" ? "Entrada" : "Saída"} de ${dinheiro(v)} lançada.`);
+      if (parcelado) salvarDiasFatura(deQuem, parc.fatura_fechamento, parc.fatura_vencimento);
+      setOk(
+        parcelado
+          ? `Compra de ${dinheiro(v)} lançada em ${parc.parcelas}x no cartão. 1ª parcela na fatura de ${dataBR(
+              preverParcelas(v, Number(parc.parcelas), data, Number(parc.fatura_fechamento), Number(parc.fatura_vencimento))[0]
+                .vencimento,
+            )}.`
+          : `${tipo === "receita" ? "Entrada" : "Saída"} de ${dinheiro(v)} lançada.`,
+      );
       setValor("");
       setDescricao("");
       setForma("");
       setPago(true);
+      setParc((x) => ({ ...x, parcelado: false, parcelas: "2" }));
       onAlterado();
       setTimeout(() => setOk(""), 3500);
     } catch (e) {
@@ -164,11 +184,11 @@ export default function Lancar({
         <div>
           <p className="rotulo">De quem é</p>
           <div className="flex flex-wrap gap-2">
-            <Chip ativo={deQuem === "empresa"} onClick={() => setDeQuem("empresa")}>
+            <Chip ativo={deQuem === "empresa"} onClick={() => mudarDono("empresa")}>
               Empresa
             </Chip>
             {pessoas.map((p) => (
-              <Chip key={p.id} ativo={deQuem === String(p.id)} onClick={() => setDeQuem(String(p.id))}>
+              <Chip key={p.id} ativo={deQuem === String(p.id)} onClick={() => mudarDono(String(p.id))}>
                 Pessoal – {p.nome}
               </Chip>
             ))}
@@ -199,7 +219,21 @@ export default function Lancar({
           </div>
         </div>
 
+        {tipo === "despesa" && ehCredito(forma) && (
+          <CamposParcelamento
+            compacto
+            total={valorDaMascara(valor)}
+            dataCompra={data}
+            parcelado={parc.parcelado}
+            parcelas={parc.parcelas}
+            fechamento={parc.fatura_fechamento}
+            vencimento={parc.fatura_vencimento}
+            onChange={(m) => setParc((x) => ({ ...x, ...m }))}
+          />
+        )}
+
         {/* Situação */}
+        {!parcelado && (
         <div>
           <p className="rotulo">Situação</p>
           <div className="flex flex-wrap gap-2">
@@ -211,6 +245,7 @@ export default function Lancar({
             </Chip>
           </div>
         </div>
+        )}
 
         <div className="grid grid-cols-[1fr_auto] gap-3">
           <label>
@@ -242,7 +277,7 @@ export default function Lancar({
           className="btn-primario min-h-12 w-full text-base"
         >
           {salvando && <Loader2 size={20} className="animate-spin" />}
-          {tipo === "despesa" ? "Lançar saída" : "Lançar entrada"}
+          {parcelado ? `Lançar compra em ${parc.parcelas}x` : tipo === "despesa" ? "Lançar saída" : "Lançar entrada"}
         </button>
       </div>
 
@@ -293,9 +328,14 @@ export function ItemLancamento({ l, onClick }: { l: Lancamento; onClick: () => v
             {dataBR(l.data).slice(0, 5)} · {nomeCentro(l)}
             {l.categoria_nome ? ` · ${l.categoria_nome}` : ""}
           </p>
-          {l.status === "pendente" && (
-            <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-alerta">
-              Pendente
+          {(l.status === "pendente" || l.parcela_num) && (
+            <span className="mt-1 flex flex-wrap gap-1.5">
+              <EtiquetaParcela l={l} />
+              {l.status === "pendente" && (
+                <span className="inline-block rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-alerta">
+                  Pendente
+                </span>
+              )}
             </span>
           )}
         </div>
@@ -306,4 +346,9 @@ export function ItemLancamento({ l, onClick }: { l: Lancamento; onClick: () => v
       </button>
     </li>
   );
+}
+
+function diasFatura(dono: string) {
+  const d = typeof window === "undefined" ? { fechamento: "3", vencimento: "10" } : lerDiasFatura(dono);
+  return { fatura_fechamento: d.fechamento, fatura_vencimento: d.vencimento };
 }

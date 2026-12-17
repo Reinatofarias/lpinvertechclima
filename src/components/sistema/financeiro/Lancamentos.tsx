@@ -7,6 +7,7 @@ import { ATALHOS, dataBR, dinheiro, periodoAtalho, totais, type Atalho } from "@
 import { Carregando, SeletorCentro, Vazio, api, paramsCentro, useLancamentos, type Cadastros } from "./comum";
 import FormLancamento from "./FormLancamento";
 import { ItemLancamento } from "./Lancar";
+import { EtiquetaParcela } from "./Parcelamento";
 
 export default function Lancamentos({
   cadastros,
@@ -199,6 +200,11 @@ export default function Lancamentos({
                     <td className="px-4 py-3 whitespace-nowrap text-slate-600">{dataBR(l.data)}</td>
                     <td className="px-4 py-3">
                       <p className="font-medium text-slate-800">{l.descricao}</p>
+                      {l.parcela_num ? (
+                        <p className="mt-0.5">
+                          <EtiquetaParcela l={l} />
+                        </p>
+                      ) : null}
                       <p className="text-xs text-slate-500 md:hidden">{nomeCentro(l)}</p>
                       {l.forma_pagamento && <p className="text-xs text-slate-400 hidden md:block">{l.forma_pagamento}</p>}
                     </td>

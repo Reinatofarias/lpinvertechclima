@@ -3,8 +3,10 @@
 import { useMemo, useState } from "react";
 import { ArrowDownCircle, ArrowUpCircle, Loader2, Trash2 } from "lucide-react";
 import { FORMAS_PAGAMENTO, type Lancamento } from "@/lib/sistema/tipos";
-import { hojeISO } from "@/lib/sistema/formato";
+import { hojeISO, valorDaMascara } from "@/lib/sistema/formato";
+import { ehCredito, lerDiasFatura, salvarDiasFatura } from "@/lib/sistema/parcelamento";
 import { Modal, api, type Cadastros } from "./comum";
+import { CamposParcelamento, ParcelasDaCompra } from "./Parcelamento";
 
 const QUEM_LANCOU_KEY = "invertech_quem_lancou";
 
@@ -46,6 +48,12 @@ export default function FormLancamento({
     lancado_por_id: lancamento?.lancado_por_id ? String(lancamento.lancado_por_id) : quemLancouSalvo(),
     observacao: lancamento?.observacao ?? "",
     repetir: "1",
+    parcelado: false,
+    parcelas: "2",
+    ...(() => {
+      const d = lerDiasFatura(lancamento?.centro === "pessoal" ? String(lancamento.pessoa_id) : "empresa");
+      return { fatura_fechamento: d.fechamento, fatura_vencimento: d.vencimento };
+    })(),
   }));
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
@@ -53,6 +61,16 @@ export default function FormLancamento({
 
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setF((x) => ({ ...x, [k]: e.target.value }));
+
+  // Dias da fatura lembrados para o dono do gasto (cada pessoa tem o seu cartão)
+  const dono = f.centro === "pessoal" ? f.pessoa_id || "pessoal" : "empresa";
+  const diasDe = (d: string) => {
+    const x = lerDiasFatura(d);
+    return { fatura_fechamento: x.fechamento, fatura_vencimento: x.vencimento };
+  };
+
+  const podeParcelar = !editando && f.tipo === "despesa" && ehCredito(f.forma_pagamento);
+  const parcelado = podeParcelar && f.parcelado;
 
   const categorias = useMemo(
     () => cadastros.categorias.filter((c) => c.tipo === f.tipo && (c.ativo || String(c.id) === f.categoria_id)),
@@ -64,7 +82,7 @@ export default function FormLancamento({
     setErro("");
     setSalvando(true);
     try {
-      const corpo = { ...f, valor: f.valor.replace(/\./g, "").replace(",", ".") };
+      const corpo = { ...f, parcelado, valor: f.valor.replace(/\./g, "").replace(",", ".") };
       if (editando) {
         await api(`/api/fin/lancamentos/${lancamento!.id}`, { method: "PUT", body: JSON.stringify(corpo) });
       } else {
@@ -73,6 +91,7 @@ export default function FormLancamento({
       try {
         localStorage.setItem(QUEM_LANCOU_KEY, f.lancado_por_id);
       } catch {}
+      if (parcelado) salvarDiasFatura(dono, f.fatura_fechamento, f.fatura_vencimento);
       onSalvo();
     } catch (er) {
       setErro(er instanceof Error ? er.message : "Erro ao salvar.");
@@ -80,10 +99,10 @@ export default function FormLancamento({
     }
   }
 
-  async function excluir() {
+  async function excluir(todas = false) {
     setSalvando(true);
     try {
-      await api(`/api/fin/lancamentos/${lancamento!.id}`, { method: "DELETE" });
+      await api(`/api/fin/lancamentos/${lancamento!.id}${todas ? "?todas=1" : ""}`, { method: "DELETE" });
       onSalvo();
     } catch (er) {
       setErro(er instanceof Error ? er.message : "Erro ao excluir.");
@@ -124,7 +143,7 @@ export default function FormLancamento({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setF((x) => ({ ...x, centro: "empresa", pessoa_id: "" }))}
+              onClick={() => setF((x) => ({ ...x, centro: "empresa", pessoa_id: "", ...diasDe("empresa") }))}
               className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                 f.centro === "empresa" ? "border-marca bg-marca-suave text-marca-tinta" : "border-slate-300 text-slate-600"
               }`}
@@ -135,7 +154,7 @@ export default function FormLancamento({
               <button
                 key={p.id}
                 type="button"
-                onClick={() => setF((x) => ({ ...x, centro: "pessoal", pessoa_id: String(p.id) }))}
+                onClick={() => setF((x) => ({ ...x, centro: "pessoal", pessoa_id: String(p.id), ...diasDe(String(p.id)) }))}
                 className={`rounded-lg border px-3 py-2 text-sm font-medium ${
                   f.centro === "pessoal" && f.pessoa_id === String(p.id)
                     ? "border-marca bg-marca-suave text-marca-tinta"
@@ -164,17 +183,25 @@ export default function FormLancamento({
             <span className="rotulo">Data</span>
             <input className="campo" type="date" value={f.data} onChange={set("data")} required />
           </label>
-          <label>
-            <span className="rotulo">Situação</span>
-            <select className="campo" value={f.status} onChange={set("status")}>
-              <option value="pago">{entrada ? "Recebido" : "Pago"}</option>
-              <option value="pendente">{entrada ? "A receber" : "A pagar"}</option>
-            </select>
-          </label>
-          <label>
-            <span className="rotulo">Vencimento (opcional)</span>
-            <input className="campo" type="date" value={f.vencimento} onChange={set("vencimento")} />
-          </label>
+          {parcelado ? (
+            <p className="sm:col-span-2 self-end pb-2 text-xs text-slate-500">
+              {"Data da compra. Cada parcela entra como \u201cA pagar\u201d no vencimento da fatura em que cai."}
+            </p>
+          ) : (
+            <>
+              <label>
+                <span className="rotulo">Situação</span>
+                <select className="campo" value={f.status} onChange={set("status")}>
+                  <option value="pago">{entrada ? "Recebido" : "Pago"}</option>
+                  <option value="pendente">{entrada ? "A receber" : "A pagar"}</option>
+                </select>
+              </label>
+              <label>
+                <span className="rotulo">Vencimento (opcional)</span>
+                <input className="campo" type="date" value={f.vencimento} onChange={set("vencimento")} />
+              </label>
+            </>
+          )}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-3">
@@ -192,7 +219,11 @@ export default function FormLancamento({
           <label>
             <span className="rotulo">Forma de pagamento</span>
             <select className="campo" value={f.forma_pagamento} onChange={set("forma_pagamento")}>
-              {FORMAS_PAGAMENTO.map((x) => (
+              {/* formas do lançamento rápido ("Crédito", "Débito"…) também aparecem ao editar */}
+              {(FORMAS_PAGAMENTO.includes(f.forma_pagamento) || !f.forma_pagamento
+                ? FORMAS_PAGAMENTO
+                : [f.forma_pagamento, ...FORMAS_PAGAMENTO]
+              ).map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>
@@ -215,14 +246,30 @@ export default function FormLancamento({
           <textarea className="campo min-h-[64px]" value={f.observacao} onChange={set("observacao")} />
         </label>
 
-        {!editando && (
+        {podeParcelar && (
+          <CamposParcelamento
+            total={valorDaMascara(f.valor)}
+            dataCompra={f.data}
+            parcelado={f.parcelado}
+            parcelas={f.parcelas}
+            fechamento={f.fatura_fechamento}
+            vencimento={f.fatura_vencimento}
+            onChange={(m) => setF((x) => ({ ...x, ...m }))}
+          />
+        )}
+
+        {editando && lancamento?.parcelamento_id && (
+          <ParcelasDaCompra lancamento={lancamento} />
+        )}
+
+        {!editando && !parcelado && (
           <label className="block max-w-xs">
             <span className="rotulo">Repetir por quantos meses</span>
             <select className="campo" value={f.repetir} onChange={set("repetir")}>
               <option value="1">Não repetir</option>
               {[2, 3, 4, 5, 6, 10, 12, 18, 24].map((n) => (
                 <option key={n} value={n}>
-                  {n} meses (parcelas ou conta fixa)
+                  {n} meses (conta fixa)
                 </option>
               ))}
             </select>
@@ -240,11 +287,16 @@ export default function FormLancamento({
           <div>
             {editando &&
               (confirmarExclusao ? (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm text-slate-600">Excluir de vez?</span>
-                  <button type="button" onClick={excluir} disabled={salvando} className="btn-perigo">
-                    Sim, excluir
+                  <button type="button" onClick={() => excluir()} disabled={salvando} className="btn-perigo">
+                    {lancamento?.parcelamento_id ? "Só esta parcela" : "Sim, excluir"}
                   </button>
+                  {lancamento?.parcelamento_id && (
+                    <button type="button" onClick={() => excluir(true)} disabled={salvando} className="btn-perigo">
+                      Todas as {lancamento.parcela_total} parcelas
+                    </button>
+                  )}
                   <button type="button" onClick={() => setConfirmarExclusao(false)} className="btn-secundario">
                     Não
                   </button>
@@ -261,7 +313,7 @@ export default function FormLancamento({
             </button>
             <button type="submit" disabled={salvando} className="btn-primario">
               {salvando && <Loader2 size={16} className="animate-spin" />}
-              {editando ? "Salvar alterações" : "Lançar"}
+              {editando ? "Salvar alterações" : parcelado ? `Lançar ${f.parcelas || ""}x` : "Lançar"}
             </button>
           </div>
         </div>

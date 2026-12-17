@@ -274,4 +274,13 @@ export async function criarEstruturaServicos(db: Sql) {
   // Ligação de lançamentos do financeiro com a OS / contrato
   await db`alter table fin_lancamentos add column if not exists ordem_id integer references ordens(id) on delete set null`;
   await db`alter table fin_lancamentos add column if not exists cliente_id integer references clientes(id) on delete set null`;
+
+  // Compras parceladas no cartão: cada parcela é um lançamento, todas ligadas pelo parcelamento_id.
+  // Lançamentos à vista ficam com essas colunas vazias.
+  await db`alter table fin_lancamentos add column if not exists parcelamento_id uuid`;
+  await db`alter table fin_lancamentos add column if not exists parcela_num smallint`;
+  await db`alter table fin_lancamentos add column if not exists parcela_total smallint`;
+  await db`alter table fin_lancamentos add column if not exists compra_valor numeric(14,2)`;
+  await db`alter table fin_lancamentos add column if not exists compra_data date`;
+  await db`create index if not exists fin_lanc_parcelamento_idx on fin_lancamentos (parcelamento_id) where parcelamento_id is not null`;
 }

@@ -34,11 +34,25 @@ export interface Lancamento {
   lancado_por_id: number | null;
   lancado_por_nome: string | null;
   observacao: string | null;
+  // Compra parcelada no cartão (vazios nos lançamentos à vista)
+  parcelamento_id?: string | null;
+  parcela_num?: number | null;
+  parcela_total?: number | null;
+  compra_valor?: number | null;
+  compra_data?: string | null;
 }
 
 export type LancamentoEntrada = Omit<
   Lancamento,
-  "id" | "pessoa_nome" | "categoria_nome" | "lancado_por_nome"
+  | "id"
+  | "pessoa_nome"
+  | "categoria_nome"
+  | "lancado_por_nome"
+  | "parcelamento_id"
+  | "parcela_num"
+  | "parcela_total"
+  | "compra_valor"
+  | "compra_data"
 >;
 
 export const FORMAS_PAGAMENTO = [
