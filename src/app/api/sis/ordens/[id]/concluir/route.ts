@@ -3,13 +3,15 @@ import { banco } from "@/lib/sistema/db";
 import { avancarAte } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { tipoServico } from "@/lib/sistema/ordens";
+import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 type Ctx = { params: Promise<{ id: string }> };
 const reData = /^\d{4}-\d{2}-\d{2}$/;
 
 // POST /api/sis/ordens/:id/concluir { pago, forma_pagamento, data, lancado_por_id }
 // Conclui o serviço: lança a entrada no financeiro, marca a garantia, atualiza a manutenção
-// dos aparelhos, transforma o lead em cliente, calcula a comissão e dá baixa no estoque.
+// dos aparelhos, transforma o lead em cliente, calcula a comissão e garante a baixa no estoque
+// (se ainda não saiu na aprovação).
 export async function POST(request: Request, ctx: Ctx) {
   const negado = await exigirSessao();
   if (negado) return negado;
@@ -29,6 +31,7 @@ export async function POST(request: Request, ctx: Ctx) {
 
   try {
     const db = await banco();
+    let avisos: string[] = [];
     const erro = await db.begin(async (tx) => {
       const [o] = await tx<{
         status: string;
@@ -39,10 +42,9 @@ export async function POST(request: Request, ctx: Ctx) {
         garantia_dias: number;
         equipamento_ids: number[];
         tecnico_id: number | null;
-        itens: Array<{ qtd: number; estoque_item_id?: number | null; descricao: string }>;
       }[]>`
         select o.status, o.cliente_id, c.nome as cliente_nome, o.tipo_servico, o.valor_total::float8 as valor_total,
-          o.garantia_dias, o.equipamento_ids, o.tecnico_id, o.itens
+          o.garantia_dias, o.equipamento_ids, o.tecnico_id
         from ordens o join clientes c on c.id = o.cliente_id where o.id = ${id} for update of o`;
       if (!o) return "Serviço não encontrado.";
       if (o.status === "concluido") return "Esse serviço já foi concluído.";
@@ -95,19 +97,12 @@ export async function POST(request: Request, ctx: Ctx) {
       await tx`update clientes set status = 'cliente', atualizado_em = now() where id = ${o.cliente_id} and status <> 'cliente'`;
       await avancarAte(tx, o.cliente_id, "ganho", "Serviço concluído");
 
-      // 6. Baixa no estoque das peças usadas
-      for (const it of o.itens ?? []) {
-        if (!it.estoque_item_id || !(it.qtd > 0)) continue;
-        const upd = await tx`update estoque_itens set quantidade = quantidade - ${it.qtd} where id = ${it.estoque_item_id} returning id`;
-        if (upd.length) {
-          await tx`insert into estoque_mov (item_id, tipo, quantidade, ordem_id, data, lancado_por_id, observacao)
-            values (${it.estoque_item_id}, 'saida', ${it.qtd}, ${id}, ${data}::date, ${lancadoPor}, ${`OS #${id}`})`;
-        }
-      }
+      // 6. Estoque: peças cobradas + materiais (não sai de novo se já saiu na aprovação)
+      avisos = await sincronizarEstoque(tx, id, { data, quem: lancadoPor });
       return null;
     });
     if (erro) return NextResponse.json({ erro }, { status: 409 });
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, avisos });
   } catch (e) {
     return erroBanco(e);
   }

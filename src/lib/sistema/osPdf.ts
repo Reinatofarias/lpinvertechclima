@@ -122,6 +122,29 @@ export async function gerarPdfOrdem(
   // @ts-expect-error lastAutoTable é adicionado pelo plugin
   y = (doc.lastAutoTable?.finalY ?? y) + 8;
 
+  // Materiais: só descrição e quantidade (nada de preço ou custo para o cliente)
+  if (o.materiais?.length) {
+    doc.setFontSize(10.5);
+    doc.setTextColor(...TEXTO);
+    if (y + 20 > H - 18) {
+      doc.addPage();
+      y = 18;
+    }
+    doc.text(t(modo === "recibo" ? "Materiais utilizados" : "Materiais que serão utilizados (inclusos no valor)"), M, y);
+    autoTable(doc, {
+      startY: y + 2,
+      margin: { left: M, right: M },
+      theme: "grid",
+      styles: { fontSize: 9, cellPadding: 1.8, lineColor: [226, 232, 240], textColor: [51, 65, 85] },
+      headStyles: { fillColor: [241, 245, 249], textColor: TEXTO, fontStyle: "bold" },
+      head: [["Material", "Qtd"]],
+      body: o.materiais.map((m) => [t(m.nome), `${m.qtd.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${t(m.unidade)}`]),
+      columnStyles: { 1: { halign: "center", cellWidth: 30 } },
+    });
+    // @ts-expect-error lastAutoTable é adicionado pelo plugin
+    y = (doc.lastAutoTable?.finalY ?? y) + 8;
+  }
+
   const garantirEspaco = (h: number) => {
     if (y + h > H - 18) {
       doc.addPage();

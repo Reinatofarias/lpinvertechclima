@@ -67,6 +67,15 @@ export default function DetalheOrdem({ id }: { id: number }) {
   const [modal, setModal] = useState<null | "agendar" | "concluir" | "pago" | "assinar">(null);
   const [aviso, setAviso] = useState("");
   const [erroAcao, setErroAcao] = useState("");
+  // avisos de estoque insuficiente deixados pela tela de edição
+  const [avisosEstoque, setAvisosEstoque] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      return JSON.parse(sessionStorage.getItem("avisos_estoque") ?? "[]");
+    } catch {
+      return [];
+    }
+  });
   const [ocupado, setOcupado] = useState(false);
   const [confirmar, setConfirmar] = useState<null | "cancelar" | "excluir" | "desfazer">(null);
   const [linkAvaliacao, setLinkAvaliacao] = useState(LINK_AVALIACAO_PADRAO);
@@ -81,6 +90,10 @@ export default function DetalheOrdem({ id }: { id: number }) {
       ativo = false;
     };
   }, [id, rodada]);
+
+  useEffect(() => {
+    sessionStorage.removeItem("avisos_estoque");
+  }, []);
 
   useEffect(() => {
     api<{ valores: Record<string, string> }>("/api/sis/config")
@@ -100,7 +113,11 @@ export default function DetalheOrdem({ id }: { id: number }) {
     setErroAcao("");
     setOcupado(true);
     try {
-      await api(`/api/sis/ordens/${id}`, { method: "PATCH", body: JSON.stringify(corpo) });
+      const r = await api<{ avisos?: string[] }>(`/api/sis/ordens/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ lancado_por_id: Number(lerQuemLancou()) || null, ...corpo }),
+      });
+      setAvisosEstoque(r.avisos ?? []);
       if (msgOk) setAviso(msgOk);
       setConfirmar(null);
       recarregar();
@@ -149,6 +166,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
       recibo_assinado_por: o!.recibo_assinado_por,
       recibo_assinatura: o!.recibo_assinatura,
       equipamentos: (o!.equipamentos ?? []).map((e) => nomeEquipamento(e)),
+      materiais: (o!.materiais ?? []).map((m) => ({ nome: m.nome, unidade: m.unidade, qtd: m.qtd })),
       fotos: o!.fotos ?? [],
     };
   }
@@ -243,6 +261,19 @@ export default function DetalheOrdem({ id }: { id: number }) {
         </p>
       )}
       {erroAcao && <p className="rounded-lg bg-red-50 p-3 text-sm text-negativo">{erroAcao}</p>}
+      {avisosEstoque.length > 0 && (
+        <div className="rounded-lg bg-amber-50 p-3 text-sm text-alerta">
+          <p className="font-medium">Estoque insuficiente (a saída foi feita e o saldo ficou negativo):</p>
+          <ul className="mt-1 list-disc pl-5">
+            {avisosEstoque.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+          <Link href="/sistema/estoque" className="mt-1 inline-block font-medium underline">
+            Conferir o estoque
+          </Link>
+        </div>
+      )}
 
       {["aprovado", "agendado", "em_andamento"].includes(o.status) && (
         <Chegada
@@ -431,6 +462,9 @@ export default function DetalheOrdem({ id }: { id: number }) {
         {o.descricao && <p className="mt-3 whitespace-pre-line text-sm text-slate-600">{o.descricao}</p>}
       </div>
 
+      {/* Materiais */}
+      {(o.materiais?.length ?? 0) > 0 && <Materiais ordem={o} admin={admin} />}
+
       {/* Checklist + observação do técnico */}
       {(o.checklist.length > 0 || !encerrado) && (
         <Checklist ordem={o} bloqueado={o.status === "concluido"} onSalvo={recarregar} />
@@ -465,7 +499,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
         {!admin ? null : confirmar === "excluir" ? (
             <span className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-negativo">
-                {o.status === "concluido" ? "Apaga também a entrada no Financeiro e devolve as peças ao estoque." : "Não dá para desfazer."}
+                {o.status === "concluido" ? "Apaga também a entrada no Financeiro e devolve as peças e materiais ao estoque." : "Não dá para desfazer."}
               </span>
               <button onClick={excluir} className="btn-perigo">
                 Confirmar exclusão
@@ -479,9 +513,55 @@ export default function DetalheOrdem({ id }: { id: number }) {
       </div>
 
       {modal === "agendar" && <ModalAgendar ordem={o} pessoas={pessoas} onFechar={() => setModal(null)} onSalvo={() => { setModal(null); setAviso("Serviço agendado."); recarregar(); }} />}
-      {modal === "concluir" && <ModalConcluir ordem={o} pessoas={pessoas} onFechar={() => setModal(null)} onSalvo={() => { setModal(null); setAviso("Serviço concluído! A entrada já está no Financeiro."); recarregar(); }} />}
+      {modal === "concluir" && <ModalConcluir ordem={o} pessoas={pessoas} onFechar={() => setModal(null)} onSalvo={(av) => { setModal(null); setAvisosEstoque(av); setAviso("Serviço concluído! A entrada já está no Financeiro."); recarregar(); }} />}
       {modal === "pago" && <ModalPago ordem={o} onFechar={() => setModal(null)} onSalvo={() => { setModal(null); setAviso("Pagamento confirmado."); recarregar(); }} />}
       {modal === "assinar" && <ModalAssinar ordem={o} onFechar={() => setModal(null)} onSalvo={() => { setModal(null); setAviso("Recibo assinado."); recarregar(); }} />}
+    </div>
+  );
+}
+
+function Materiais({ ordem, admin }: { ordem: OrdemCompleta; admin: boolean }) {
+  const lista = ordem.materiais ?? [];
+  const custo = lista.reduce((a, m) => a + m.qtd * m.custo_unit, 0);
+  return (
+    <div className="cartao p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold">Materiais</h2>
+        {ordem.status !== "concluido" && (
+          <Link href={`/sistema/os/${ordem.id}/editar`} className="text-xs font-medium text-marca">
+            Ajustar
+          </Link>
+        )}
+      </div>
+      <p className="mt-0.5 text-xs text-slate-500">
+        {ordem.estoque_baixado_em
+          ? `Saiu do estoque em ${new Date(ordem.estoque_baixado_em).toLocaleDateString("pt-BR")}.`
+          : ordem.status === "cancelado"
+            ? "Serviço cancelado: nada saiu do estoque."
+            : "Sai do estoque sozinho quando o orçamento for aprovado."}{" "}
+        O cliente vê a lista sem preços.
+      </p>
+      <ul className="mt-2 divide-y divide-slate-100 text-sm">
+        {lista.map((m) => (
+          <li key={m.estoque_item_id} className="flex justify-between gap-3 py-2">
+            <span className="text-slate-700">
+              <b>
+                {m.qtd.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {m.unidade}
+              </b>{" "}
+              {m.nome}
+            </span>
+            <span className={`shrink-0 text-xs ${m.estoque < 0 ? "font-medium text-negativo" : "text-slate-400"}`}>
+              estoque: {m.estoque.toLocaleString("pt-BR", { maximumFractionDigits: 3 })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {admin && custo > 0 && (
+        <p className="mt-2 border-t border-slate-100 pt-2 text-xs text-slate-500">
+          Custo dos materiais (só a equipe vê): <b>{dinheiro(ordem.estoque_baixado_em ? ordem.custo_material : custo)}</b>
+          {ordem.estoque_baixado_em ? " · inclui peças cobradas do estoque" : ""}
+        </p>
+      )}
     </div>
   );
 }
@@ -709,7 +789,7 @@ function ModalAgendar({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemCompl
   );
 }
 
-function ModalConcluir({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemCompleta; pessoas: PessoaLista; onFechar: () => void; onSalvo: () => void }) {
+function ModalConcluir({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemCompleta; pessoas: PessoaLista; onFechar: () => void; onSalvo: (avisos: string[]) => void }) {
   const [pago, setPago] = useState(true);
   const [forma, setForma] = useState("Pix");
   const [data, setData] = useState(hojeISO());
@@ -721,12 +801,12 @@ function ModalConcluir({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemComp
     setErro("");
     setSalvando(true);
     try {
-      await api(`/api/sis/ordens/${ordem.id}/concluir`, {
+      const r = await api<{ avisos?: string[] }>(`/api/sis/ordens/${ordem.id}/concluir`, {
         method: "POST",
         body: JSON.stringify({ pago, forma_pagamento: pago ? forma : null, data, lancado_por_id: Number(quem) || null }),
       });
       salvarQuemLancou(quem);
-      onSalvo();
+      onSalvo(r.avisos ?? []);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro.");
       setSalvando(false);
@@ -779,7 +859,8 @@ function ModalConcluir({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemComp
           <input type="date" className="campo" value={data} onChange={(e) => setData(e.target.value)} />
         </label>
         <p className="text-xs text-slate-500">
-          Ao concluir: a entrada vai para o Financeiro{pago ? "" : " como a receber"}, a garantia começa a contar e a data de limpeza dos aparelhos é atualizada.
+          Ao concluir: a entrada vai para o Financeiro{pago ? "" : " como a receber"}, a garantia começa a contar, a data de limpeza dos aparelhos é
+          atualizada e os materiais saem do estoque (se ainda não saíram na aprovação).
         </p>
         {erro && <p className="text-sm text-negativo">{erro}</p>}
         <button onClick={concluir} disabled={salvando} className="btn-primario min-h-12 w-full text-[15px]">

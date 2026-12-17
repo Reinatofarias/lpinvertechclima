@@ -131,6 +131,8 @@ export function podeAcessar(papel: Papel, caminho: string, metodo = "GET"): bool
   if (metodo === "GET" && TECNICO_LE.some(dentro)) return true;
   if (SO_ADMIN.some(dentro)) return false;
   if (caminho.startsWith("/api/sis/config") && metodo !== "GET") return false;
+  // kits de materiais: técnico usa, só o administrador cria e muda
+  if (caminho.startsWith("/api/sis/kits") && metodo !== "GET") return false;
   if (metodo === "DELETE" && !TECNICO_EXCLUI.some((b) => caminho.startsWith(b))) return false;
   return true;
 }

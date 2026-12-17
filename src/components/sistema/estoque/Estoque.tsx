@@ -8,6 +8,7 @@ import { AlertTriangle, ArrowDownToLine, ArrowUpFromLine, ClipboardCheck, Loader
 import { dataBR, dinheiro, hojeISO, mascaraDeNumero, mascaraValor, valorDaMascara } from "@/lib/sistema/formato";
 import { Carregando, Chip, ErroApi, Modal, SemBanco, Vazio, api, lerQuemLancou, salvarQuemLancou } from "../financeiro/comum";
 import { usePessoas } from "../usePessoas";
+import { Kits } from "./Materiais";
 
 export interface ItemEstoque {
   id: number;
@@ -43,6 +44,7 @@ export default function Estoque() {
   const [form, setForm] = useState<ItemEstoque | "novo" | null>(null);
   const [mov, setMov] = useState<{ item: ItemEstoque; tipo: "entrada" | "saida" | "ajuste" } | null>(null);
   const [historico, setHistorico] = useState<ItemEstoque | null>(null);
+  const [aba, setAba] = useState<"itens" | "kits">("itens");
 
   const lista = (itens ?? []).filter((i) => i.nome.toLowerCase().includes(busca.toLowerCase()));
   const baixos = lista.filter((i) => i.ativo && i.minimo > 0 && i.quantidade <= i.minimo);
@@ -60,6 +62,19 @@ export default function Estoque() {
         }
       />
 
+      <div className="flex gap-2">
+        <Chip ativo={aba === "itens"} onClick={() => setAba("itens")}>
+          Itens
+        </Chip>
+        <Chip ativo={aba === "kits"} onClick={() => setAba("kits")}>
+          Kits de materiais
+        </Chip>
+      </div>
+
+      {aba === "kits" ? (
+        itens ? <Kits estoque={itens} /> : erro ? null : <Carregando />
+      ) : (
+      <>
       {baixos.length > 0 && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-alerta">
           <AlertTriangle size={18} className="mt-0.5 shrink-0" />
@@ -122,6 +137,9 @@ export default function Estoque() {
             );
           })}
         </ul>
+      )}
+
+      </>
       )}
 
       {form && <FormItem item={form === "novo" ? null : form} onFechar={() => setForm(null)} onSalvo={() => { setForm(null); recarregar(); }} />}
@@ -332,7 +350,7 @@ function FormMov({ item, tipo, onFechar, onSalvo }: { item: ItemEstoque; tipo: "
         <button onClick={salvar} disabled={salvando} className="btn-primario w-full justify-center py-3.5 text-base">
           {salvando && <Loader2 size={18} className="animate-spin" />} Salvar
         </button>
-        {tipo === "saida" && <p className="text-xs text-slate-500">Peças usadas em serviço saem sozinhas ao concluir a OS.</p>}
+        {tipo === "saida" && <p className="text-xs text-slate-500">Peças e materiais lançados no orçamento saem sozinhos quando ele é aprovado.</p>}
       </div>
     </Modal>
   );
@@ -355,12 +373,12 @@ function Historico({ item, onFechar }: { item: ItemEstoque; onFechar: () => void
             <li key={m.id} className="flex justify-between gap-3 py-2">
               <span>
                 <span className="font-medium text-slate-800">
-                  {m.tipo === "entrada" ? "Entrada" : m.tipo === "saida" ? (m.ordem_id ? `Usado na OS #${m.ordem_id}` : "Saída") : "Ajuste"}
+                  {m.tipo === "entrada" ? "Entrada" : m.tipo === "saida" ? (m.ordem_id ? `Saída automática · OS #${m.ordem_id}` : "Saída") : "Ajuste"}
                 </span>
                 <span className="block text-xs text-slate-500">
                   {dataBR(m.data)}
                   {m.lancado_por_nome ? ` · ${m.lancado_por_nome}` : ""}
-                  {m.observacao ? ` · ${m.observacao}` : ""}
+                  {m.observacao && !m.ordem_id ? ` · ${m.observacao}` : ""}
                 </span>
               </span>
               <span className={`shrink-0 font-semibold ${m.tipo === "saida" || m.quantidade < 0 ? "text-negativo" : "text-positivo"}`}>

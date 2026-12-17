@@ -3,6 +3,7 @@ import { banco } from "@/lib/sistema/db";
 import { avancarAte } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { listarOrdens, novoToken, validarOrdem } from "@/lib/sistema/ordensServidor";
+import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 // GET /api/sis/ordens?status=&de=ISO&ate=ISO&tecnico=&cliente=&semData=1
 export async function GET(request: Request) {
@@ -45,18 +46,23 @@ export async function POST(request: Request) {
   const criadoPor = Number(b.criado_por_id) || null;
   try {
     const db = await banco();
-    const [row] = await db<{ id: number; token_publico: string }[]>`
-      insert into ordens (cliente_id, tipo_servico, descricao, status, agendado_para, tecnico_id, equipamento_ids, itens,
-        desconto, valor_total, validade_dias, garantia_dias, checklist, observacao_cliente, contrato_id, token_publico,
-        aprovado_em, criado_por_id)
-      values (${v.cliente_id}, ${v.tipo_servico}, ${v.descricao}, ${status}, ${v.agendado_para}, ${v.tecnico_id},
-        ${v.equipamento_ids}, ${db.json(v.itens as never)}, ${v.desconto}, ${v.valor_total}, ${v.validade_dias},
-        ${v.garantia_dias}, ${db.json(v.checklist as never)}, ${v.observacao_cliente}, ${v.contrato_id}, ${novoToken()},
-        ${aprovado ? db`now()` : null}, ${criadoPor})
-      returning id, token_publico`;
+    const { row, avisos } = await db.begin(async (tx) => {
+      const [row] = await tx<{ id: number; token_publico: string }[]>`
+        insert into ordens (cliente_id, tipo_servico, descricao, status, agendado_para, tecnico_id, equipamento_ids, itens,
+          materiais, desconto, valor_total, validade_dias, garantia_dias, checklist, observacao_cliente, contrato_id, token_publico,
+          aprovado_em, criado_por_id)
+        values (${v.cliente_id}, ${v.tipo_servico}, ${v.descricao}, ${status}, ${v.agendado_para}, ${v.tecnico_id},
+          ${v.equipamento_ids}, ${tx.json(v.itens as never)}, ${tx.json(v.materiais as never)}, ${v.desconto}, ${v.valor_total},
+          ${v.validade_dias}, ${v.garantia_dias}, ${tx.json(v.checklist as never)}, ${v.observacao_cliente}, ${v.contrato_id},
+          ${novoToken()}, ${aprovado ? tx`now()` : null}, ${criadoPor})
+        returning id, token_publico`;
+      // criado já aprovado: o estoque sai agora
+      const avisos = await sincronizarEstoque(tx, row.id, { quem: criadoPor });
+      return { row, avisos };
+    });
     // CRM: lead com orçamento feito
     await avancarAte(db, v.cliente_id, aprovado ? "ganho" : "orcamento", aprovado ? "Serviço criado já aprovado" : "Orçamento criado");
-    return NextResponse.json({ ok: true, id: row.id, token: row.token_publico });
+    return NextResponse.json({ ok: true, id: row.id, token: row.token_publico, avisos });
   } catch (e) {
     return erroBanco(e);
   }

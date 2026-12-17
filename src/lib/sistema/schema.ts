@@ -283,4 +283,34 @@ export async function criarEstruturaServicos(db: Sql) {
   await db`alter table fin_lancamentos add column if not exists compra_valor numeric(14,2)`;
   await db`alter table fin_lancamentos add column if not exists compra_data date`;
   await db`create index if not exists fin_lanc_parcelamento_idx on fin_lancamentos (parcelamento_id) where parcelamento_id is not null`;
+
+  // Kits de materiais (ex.: "Instalação parede com parede"): lista pronta de itens do estoque
+  // para carregar no orçamento. padrao = carrega sozinho quando o orçamento é desse tipo de serviço.
+  await db`
+    create table if not exists estoque_kits (
+      id serial primary key,
+      nome text not null,
+      tipo_servico text,
+      padrao boolean not null default false,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`
+    create table if not exists estoque_kit_itens (
+      kit_id integer not null references estoque_kits(id) on delete cascade,
+      item_id integer not null references estoque_itens(id) on delete cascade,
+      qtd numeric(14,3) not null check (qtd > 0),
+      por_aparelho boolean not null default false,
+      primary key (kit_id, item_id)
+    )`;
+  // Materiais da OS: [{ estoque_item_id, qtd }]. O cliente vê nome e quantidade, nunca o custo.
+  await db`alter table ordens add column if not exists materiais jsonb not null default '[]'`;
+  // Quando o estoque saiu (null = ainda não saiu). Trava contra baixa em dobro.
+  await db`alter table ordens add column if not exists estoque_baixado_em timestamptz`;
+  // Custo, pelo cadastro do estoque, do que saiu (peças cobradas + materiais)
+  await db`alter table ordens add column if not exists custo_material numeric(14,2) not null default 0`;
+  // OS que já tinham dado baixa na conclusão (regra antiga) ficam marcadas como baixadas
+  await db`
+    update ordens set estoque_baixado_em = coalesce(concluido_em, now())
+    where estoque_baixado_em is null and status = 'concluido'
+      and exists (select 1 from estoque_mov m where m.ordem_id = ordens.id and m.tipo = 'saida')`;
 }

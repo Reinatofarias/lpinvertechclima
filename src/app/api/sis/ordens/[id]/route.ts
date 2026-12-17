@@ -4,6 +4,7 @@ import { banco } from "@/lib/sistema/db";
 import { avancarAte } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { assinarRecibo, carregarOrdem, validarOrdem } from "@/lib/sistema/ordensServidor";
+import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 type Ctx = { params: Promise<{ id: string }> };
 async function idDe(ctx: Ctx) {
@@ -50,14 +51,20 @@ export async function PUT(request: Request, ctx: Ctx) {
     // com data marcada, um serviço aprovado passa a "agendado"
     const novoStatus =
       atual.status === "aprovado" && v.agendado_para ? "agendado" : atual.status === "agendado" && !v.agendado_para ? "aprovado" : atual.status;
-    await db`
-      update ordens set cliente_id = ${v.cliente_id}, tipo_servico = ${v.tipo_servico}, descricao = ${v.descricao},
-        agendado_para = ${v.agendado_para}, tecnico_id = ${v.tecnico_id}, equipamento_ids = ${v.equipamento_ids},
-        itens = ${db.json(v.itens as never)}, desconto = ${v.desconto}, valor_total = ${v.valor_total},
-        validade_dias = ${v.validade_dias}, garantia_dias = ${v.garantia_dias}, checklist = ${db.json(v.checklist as never)},
-        observacao_cliente = ${v.observacao_cliente}, status = ${novoStatus}, atualizado_em = now()
-      where id = ${id}`;
-    return NextResponse.json({ ok: true });
+    const quem = Number(b.criado_por_id) || null;
+    const avisos = await db.begin(async (tx) => {
+      await tx`
+        update ordens set cliente_id = ${v.cliente_id}, tipo_servico = ${v.tipo_servico}, descricao = ${v.descricao},
+          agendado_para = ${v.agendado_para}, tecnico_id = ${v.tecnico_id}, equipamento_ids = ${v.equipamento_ids},
+          itens = ${tx.json(v.itens as never)}, materiais = ${tx.json(v.materiais as never)}, desconto = ${v.desconto},
+          valor_total = ${v.valor_total}, validade_dias = ${v.validade_dias}, garantia_dias = ${v.garantia_dias},
+          checklist = ${tx.json(v.checklist as never)}, observacao_cliente = ${v.observacao_cliente}, status = ${novoStatus},
+          atualizado_em = now()
+        where id = ${id}`;
+      // já aprovado e mudou material/peça: o estoque é acertado (devolve o que saiu e tira o novo)
+      return sincronizarEstoque(tx, id, { quem });
+    });
+    return NextResponse.json({ ok: true, avisos });
   } catch (e) {
     return erroBanco(e);
   }
@@ -140,10 +147,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
           await tx`update ordens set status = 'em_andamento', concluido_em = null, garantia_ate = null, pago = false,
             pago_em = null, lancamento_id = null, comissao_valor = 0, atualizado_em = now() where id = ${id}`;
           if (o.lancamento_id) await tx`delete from fin_lancamentos where id = ${o.lancamento_id}`;
-          // devolve ao estoque o que a OS tinha dado baixa
-          await tx`update estoque_itens i set quantidade = i.quantidade + m.quantidade
-            from estoque_mov m where m.item_id = i.id and m.ordem_id = ${id} and m.tipo = 'saida'`;
-          await tx`delete from estoque_mov where ordem_id = ${id} and tipo = 'saida'`;
+          // o estoque é acertado no fim (com baixa na aprovação, o material continua fora: o serviço segue aprovado)
         });
         break;
       case "assinar": {
@@ -157,7 +161,11 @@ export async function PATCH(request: Request, ctx: Ctx) {
       default:
         return NextResponse.json({ erro: "Ação inválida." }, { status: 400 });
     }
-    return NextResponse.json({ ok: true });
+    // Baixa/estorno automático conforme o novo status (aprovou → sai; cancelou/voltou a orçamento → volta)
+    const avisos = ["aprovar", "agendar", "iniciar", "cancelar", "reabrir", "desfazer_conclusao"].includes(String(b.acao))
+      ? await db.begin((tx) => sincronizarEstoque(tx, id, { quem: Number(b.lancado_por_id) || null }))
+      : [];
+    return NextResponse.json({ ok: true, avisos });
   } catch (e) {
     return erroBanco(e);
   }

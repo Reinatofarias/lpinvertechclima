@@ -3,6 +3,7 @@ import { banco } from "@/lib/sistema/db";
 import { avancarAte } from "@/lib/sistema/crmServidor";
 import { assinarRecibo, carregarOrdem, paraPublica } from "@/lib/sistema/ordensServidor";
 import { enviarAviso } from "@/lib/sistema/push";
+import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 // Link público do cliente: /os/:token
 // Sem login. O token tem 24 caracteres aleatórios; só mostra aquele serviço.
@@ -48,9 +49,13 @@ export async function POST(request: Request, ctx: Ctx) {
     if (b.acao === "aprovar") {
       if (nome.length < 2) return NextResponse.json({ erro: "Escreva o seu nome." }, { status: 400 });
       if (o.status !== "orcamento") return NextResponse.json({ ok: true }); // já aprovado
-      await db`update ordens set status = case when agendado_para is null then 'aprovado' else 'agendado' end,
-        aprovado_em = now(), aprovado_por_nome = ${nome}, atualizado_em = now()
-        where id = ${o.id} and status = 'orcamento'`;
+      // aprovação + baixa dos materiais no estoque, juntas
+      const avisos = await db.begin(async (tx) => {
+        await tx`update ordens set status = case when agendado_para is null then 'aprovado' else 'agendado' end,
+          aprovado_em = now(), aprovado_por_nome = ${nome}, atualizado_em = now()
+          where id = ${o.id} and status = 'orcamento'`;
+        return sincronizarEstoque(tx, o.id);
+      });
       await avancarAte(db, o.cliente_id, "ganho", `Orçamento aprovado pelo cliente (${nome})`);
       after(() =>
         enviarAviso(db, {
@@ -60,6 +65,16 @@ export async function POST(request: Request, ctx: Ctx) {
           tag: `os-${o.id}`,
         }).catch(() => 0),
       );
+      if (avisos.length) {
+        after(() =>
+          enviarAviso(db, {
+            titulo: "Estoque insuficiente",
+            corpo: `OS #${o.id}: ${avisos.join("; ")}`.slice(0, 300),
+            url: "/sistema/estoque",
+            tag: `estoque-${o.id}`,
+          }).catch(() => 0),
+        );
+      }
       return NextResponse.json({ ok: true });
     }
     if (b.acao === "assinar") {

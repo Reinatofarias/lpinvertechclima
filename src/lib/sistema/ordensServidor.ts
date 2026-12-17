@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import type postgres from "postgres";
 import { totalItens, type ItemOrdem, type Ordem, type OrdemPublica, type ChecklistItem } from "./ordens";
 import { nomeEquipamento } from "./clientes";
+import { limparMateriais, type MaterialOrdem, type MaterialVisto } from "./materiais";
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -57,6 +58,7 @@ export function validarOrdem(b: Record<string, unknown>) {
       garantia_dias: Math.min(Math.max(Math.round(Number(b.garantia_dias)) || 0, 0), 1825),
       checklist,
       observacao_cliente: txt(b.observacao_cliente, 1000),
+      materiais: limparMateriais(b.materiais),
       contrato_id: Number.isInteger(Number(b.contrato_id)) && Number(b.contrato_id) > 0 ? Number(b.contrato_id) : null,
     },
   };
@@ -70,7 +72,8 @@ const SELECT = (db: Sql) => db`
     o.garantia_dias, to_char(o.garantia_ate, 'YYYY-MM-DD') as garantia_ate, o.checklist, o.observacao_cliente,
     o.observacao_tecnico, o.concluido_em, o.lancamento_id, o.pago, o.pago_em, o.token_publico, o.aprovado_em,
     o.aprovado_por_nome, o.recibo_assinado_em, o.recibo_assinado_por, o.avaliacao_pedida_em,
-    o.comissao_valor::float8 as comissao_valor, o.criado_em, o.contrato_id
+    o.comissao_valor::float8 as comissao_valor, o.custo_material::float8 as custo_material,
+    o.estoque_baixado_em, o.criado_em, o.contrato_id
   from ordens o
   join clientes c on c.id = o.cliente_id
   left join fin_pessoas p on p.id = o.tecnico_id`;
@@ -98,15 +101,16 @@ export async function carregarOrdem(db: Sql, onde: { id?: number; token?: string
     where ${onde.id ? db`o.id = ${onde.id}` : db`o.token_publico = ${onde.token ?? "-"}`}`;
   if (!o) return null;
   // a imagem da assinatura só é lida aqui (a lista não precisa dela)
-  const [{ recibo_assinatura }] = await db<{ recibo_assinatura: string | null }[]>`
-    select recibo_assinatura from ordens where id = ${o.id}`;
+  const [{ recibo_assinatura, materiais: brutos }] = await db<{ recibo_assinatura: string | null; materiais: MaterialOrdem[] }[]>`
+    select recibo_assinatura, materiais from ordens where id = ${o.id}`;
+  const materiais = await verMateriais(db, brutos ?? []);
   const fotos = await db<{ id: number; etapa: string }[]>`
     select id, etapa from ordem_fotos where ordem_id = ${o.id} order by etapa, id`;
   const equipamentos = o.equipamento_ids?.length
     ? await db<{ id: number; tipo: string; marca: string | null; btus: number | null; local: string | null }[]>`
         select id, tipo, marca, btus, local from equipamentos where id = any(${o.equipamento_ids}) order by id`
     : [];
-  return { ...o, recibo_assinatura, fotos, equipamentos };
+  return { ...o, recibo_assinatura, fotos, equipamentos, materiais };
 }
 
 export function paraPublica(o: NonNullable<Awaited<ReturnType<typeof carregarOrdem>>>): OrdemPublica {
@@ -138,6 +142,8 @@ export function paraPublica(o: NonNullable<Awaited<ReturnType<typeof carregarOrd
     recibo_assinado_por: o.recibo_assinado_por,
     recibo_assinatura: o.recibo_assinatura ?? null,
     equipamentos: o.equipamentos.map((e) => nomeEquipamento(e)),
+    // sem custo nem preço: o cliente vê só o que vai ser usado
+    materiais: o.materiais.map((m) => ({ nome: m.nome, unidade: m.unidade, qtd: m.qtd })),
     fotos: o.fotos,
   };
 }
@@ -166,5 +172,18 @@ export async function assinarRecibo(
         recibo_assinatura = ${assinatura}, recibo_assinatura_ip = ${ip}, atualizado_em = now()
       where id = ${id}`;
     return null;
+  });
+}
+
+/** Junta nome, unidade, saldo e custo de cada material (itens apagados do estoque somem da lista). */
+export async function verMateriais(db: Sql, lista: MaterialOrdem[]): Promise<MaterialVisto[]> {
+  if (!lista.length) return [];
+  const itens = await db<{ id: number; nome: string; unidade: string; quantidade: number; custo_unit: number }[]>`
+    select id, nome, unidade, quantidade::float8 as quantidade, custo_unit::float8 as custo_unit
+    from estoque_itens where id = any(${lista.map((m) => m.estoque_item_id)})`;
+  const porId = new Map(itens.map((i) => [i.id, i]));
+  return lista.flatMap((m) => {
+    const it = porId.get(m.estoque_item_id);
+    return it ? [{ ...m, nome: it.nome, unidade: it.unidade, estoque: it.quantidade, custo_unit: it.custo_unit }] : [];
   });
 }

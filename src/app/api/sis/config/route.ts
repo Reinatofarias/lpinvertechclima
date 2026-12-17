@@ -3,7 +3,7 @@ import { banco } from "@/lib/sistema/db";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 
 // Configurações simples (textos das mensagens, links). Só chaves conhecidas.
-const CHAVES = ["msg_lembrete", "link_avaliacao_google", "chave_pix"];
+const CHAVES = ["msg_lembrete", "link_avaliacao_google", "chave_pix", "estoque_baixa_em"];
 
 // GET /api/sis/config → { valores: { chave: valor } }
 export async function GET() {
@@ -29,6 +29,9 @@ export async function PUT(request: Request) {
   const chave = typeof b.chave === "string" ? b.chave : "";
   if (!CHAVES.includes(chave)) return NextResponse.json({ erro: "Configuração inválida." }, { status: 400 });
   const valor = typeof b.valor === "string" ? b.valor.slice(0, 2000) : "";
+  if (chave === "estoque_baixa_em" && !["aprovacao", "conclusao"].includes(valor)) {
+    return NextResponse.json({ erro: "Escolha quando o estoque sai." }, { status: 400 });
+  }
   try {
     const db = await banco();
     if (!valor.trim()) await db`delete from sis_config where chave = ${chave}`;

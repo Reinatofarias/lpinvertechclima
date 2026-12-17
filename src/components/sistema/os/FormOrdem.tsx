@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Package, Plus, Search, Snowflake, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Layers, Loader2, Package, Plus, Search, Snowflake, Trash2, UserPlus, X } from "lucide-react";
 import { nomeEquipamento, type Cliente, type Equipamento } from "@/lib/sistema/clientes";
 import { dinheiro, mascaraDeNumero, mascaraValor, valorDaMascara } from "@/lib/sistema/formato";
 import { TIPOS_SERVICO, tipoServico, type ChecklistItem, type Ordem } from "@/lib/sistema/ordens";
@@ -12,6 +12,8 @@ import { usePessoas } from "../usePessoas";
 import FormCliente from "../clientes/FormCliente";
 import FormEquipamento from "../clientes/FormEquipamento";
 import { useEstoque } from "../estoque/Estoque";
+import { EditorMateriais, lerQtd, qtdCampo, useKits, type LinhaMaterial } from "../estoque/Materiais";
+import { aparelhosDaOrdem, materiaisDoKit, necessidadeDeEstoque, somarMateriais, type Kit } from "@/lib/sistema/materiais";
 
 interface ItemForm {
   descricao: string;
@@ -69,6 +71,12 @@ export default function FormOrdem({
   const [erro, setErro] = useState("");
   const [verEstoque, setVerEstoque] = useState(false);
   const { itens: estoque } = useEstoque();
+  const kits = useKits();
+  const [materiais, setMateriais] = useState<LinhaMaterial[]>([]);
+  // true enquanto os materiais vêm sozinhos do kit padrão (seguem o tipo e os aparelhos até alguém mexer)
+  const [materiaisAuto, setMateriaisAuto] = useState(!ordemId);
+  // OS que já tirou do estoque: o saldo mostrado soma de volta o que ela mesma tirou
+  const [saidaJaFeita, setSaidaJaFeita] = useState<Map<number, number> | undefined>(undefined);
 
   // Edição: carrega a OS
   useEffect(() => {
@@ -89,6 +97,10 @@ export default function FormOrdem({
       setHora(dh.hora);
       setTecnico(o.tecnico_id ? String(o.tecnico_id) : "");
       setChecklist(o.checklist ?? []);
+      setMateriais((o.materiais ?? []).map((m) => ({ item_id: m.estoque_item_id, qtd: qtdCampo(m.qtd) })));
+      if (o.estoque_baixado_em) {
+        setSaidaJaFeita(new Map(necessidadeDeEstoque(o.itens, o.materiais).map((m) => [m.estoque_item_id, m.qtd])));
+      }
       setCarregando(false);
     });
   }, [ordemId]);
@@ -123,6 +135,27 @@ export default function FormOrdem({
   );
   const total = Math.max(0, subtotal - valorDaMascara(desconto));
 
+  // quantos aparelhos o serviço atende (para os materiais "por aparelho" dos kits)
+  const aparelhos = aparelhosDaOrdem({
+    equipamento_ids: equipIds,
+    itens: itens.map((i) => ({ descricao: i.descricao, qtd: lerQtd(i.qtd), estoque_item_id: i.estoque_item_id })),
+  });
+  const kitsDoTipo = (kits ?? []).filter((k) => !k.tipo_servico || k.tipo_servico === tipo);
+
+  // orçamento novo: o kit padrão do tipo de serviço entra sozinho (segue o tipo e os aparelhos até alguém mexer)
+  const kitPadrao = (kits ?? []).find((x) => x.padrao && x.tipo_servico === tipo);
+  const materiaisVistos: LinhaMaterial[] = materiaisAuto
+    ? kitPadrao
+      ? materiaisDoKit(kitPadrao, aparelhos).map((m) => ({ item_id: m.estoque_item_id, qtd: qtdCampo(m.qtd) }))
+      : []
+    : materiais;
+
+  function carregarKit(k: Kit) {
+    const atuais = materiaisVistos.map((l) => ({ estoque_item_id: l.item_id, qtd: lerQtd(l.qtd) }));
+    setMateriais(somarMateriais(atuais, materiaisDoKit(k, aparelhos)).map((m) => ({ item_id: m.estoque_item_id, qtd: qtdCampo(m.qtd) })));
+    setMateriaisAuto(false);
+  }
+
   function escolherTipo(nome: string) {
     setTipo(nome);
     setGarantia(String(tipoServico(nome).garantia));
@@ -140,6 +173,7 @@ export default function FormOrdem({
     if (!clienteId) return setErro("Escolha o cliente.");
     if (!itens.some((i) => i.descricao.trim())) return setErro("Adicione pelo menos um item com valor.");
     if (data && !hora) return setErro("Escolha também a hora.");
+    if (materiaisVistos.some((l) => !(lerQtd(l.qtd) > 0))) return setErro("Preencha a quantidade de todos os materiais (ou remova).");
     setSalvando(true);
     const agendado = data && hora ? new Date(`${data}T${hora}:00`).toISOString() : null;
     const corpo = {
@@ -153,6 +187,7 @@ export default function FormOrdem({
         estoque_item_id: i.estoque_item_id ?? null,
       })),
       desconto: valorDaMascara(desconto),
+      materiais: materiaisVistos.map((l) => ({ estoque_item_id: l.item_id, qtd: lerQtd(l.qtd) })).filter((m) => m.qtd > 0),
       equipamento_ids: equipIds,
       tecnico_id: tecnico ? Number(tecnico) : null,
       agendado_para: agendado,
@@ -165,10 +200,12 @@ export default function FormOrdem({
     };
     try {
       if (ordemId) {
-        await api(`/api/sis/ordens/${ordemId}`, { method: "PUT", body: JSON.stringify(corpo) });
+        const r = await api<{ avisos?: string[] }>(`/api/sis/ordens/${ordemId}`, { method: "PUT", body: JSON.stringify(corpo) });
+        guardarAvisosEstoque(r.avisos);
         router.push(`/sistema/os/${ordemId}`);
       } else {
-        const r = await api<{ id: number }>("/api/sis/ordens", { method: "POST", body: JSON.stringify(corpo) });
+        const r = await api<{ id: number; avisos?: string[] }>("/api/sis/ordens", { method: "POST", body: JSON.stringify(corpo) });
+        guardarAvisosEstoque(r.avisos);
         router.push(`/sistema/os/${r.id}`);
       }
     } catch (e) {
@@ -361,6 +398,43 @@ export default function FormOrdem({
         </div>
       </section>
 
+      {/* Materiais (lista de materiais / kit) */}
+      <section className="cartao space-y-3 p-4 sm:p-5">
+        <div>
+          <h2 className="text-[15px] font-semibold">Materiais que serão usados</h2>
+          <p className="text-xs text-slate-500">
+            O cliente vê o nome e a quantidade, sem preço. Saem do estoque sozinhos quando o orçamento é aprovado.
+          </p>
+        </div>
+        {kitsDoTipo.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {kitsDoTipo.map((k) => (
+              <button key={k.id} type="button" onClick={() => carregarKit(k)} className="rounded-full bg-marca-suave px-3 py-1.5 text-xs font-medium text-marca-tinta active:scale-95">
+                <Layers size={12} className="-mt-0.5 mr-1 inline" />
+                {k.nome}
+              </button>
+            ))}
+          </div>
+        )}
+        {materiaisAuto && materiaisVistos.length > 0 && (
+          <p className="text-xs text-slate-500">Kit padrão de {tipo} carregado para {aparelhos} aparelho(s). Ajuste se precisar.</p>
+        )}
+        {estoque ? (
+          <EditorMateriais
+            linhas={materiaisVistos}
+            onMudar={(l) => {
+              setMateriais(l);
+              setMateriaisAuto(false);
+            }}
+            estoque={estoque}
+            saidaJaFeita={saidaJaFeita}
+          />
+        ) : (
+          <Carregando />
+        )}
+        {saidaJaFeita && <p className="text-xs text-alerta">Este serviço já tirou do estoque. Ao salvar, o estoque é acertado com a nova lista.</p>}
+      </section>
+
       {/* Condições */}
       <section className="cartao space-y-4 p-4 sm:p-5">
         <div>
@@ -459,4 +533,9 @@ export default function FormOrdem({
       )}
     </div>
   );
+}
+
+/** Avisos de estoque insuficiente vindos do salvamento, para a tela do serviço mostrar. */
+function guardarAvisosEstoque(avisos?: string[]) {
+  if (avisos?.length) sessionStorage.setItem("avisos_estoque", JSON.stringify(avisos));
 }

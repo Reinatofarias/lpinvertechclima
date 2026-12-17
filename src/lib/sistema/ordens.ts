@@ -1,5 +1,6 @@
 // Orçamentos e ordens de serviço: tipos, regras e textos (seguro no navegador).
 import { MARCA } from "./marca";
+import type { MaterialPublico, MaterialVisto } from "./materiais";
 
 export const EMPRESA = {
   nome: MARCA.nome,
@@ -142,7 +143,11 @@ export interface Ordem {
   recibo_assinatura?: string | null;
   avaliacao_pedida_em: string | null;
   comissao_valor: number;
+  custo_material: number;
+  estoque_baixado_em: string | null;
   criado_em: string;
+  /** Materiais da instalação/serviço, com saldo e custo (só no detalhe). */
+  materiais?: MaterialVisto[];
   fotos?: Array<{ id: number; etapa: string }>;
   equipamentos?: Array<{ id: number; tipo: string; marca: string | null; btus: number | null; local: string | null }>;
 }
@@ -176,6 +181,8 @@ export interface OrdemPublica {
   recibo_assinado_por: string | null;
   recibo_assinatura: string | null;
   equipamentos: string[];
+  /** Materiais que serão/foram usados: só nome e quantidade, sem preço. */
+  materiais: MaterialPublico[];
   fotos: Array<{ id: number; etapa: string }>;
 }
 

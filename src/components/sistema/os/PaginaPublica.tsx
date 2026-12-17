@@ -163,6 +163,26 @@ export default function PaginaPublica({ token }: { token: string }) {
               )}
             </div>
 
+            {/* Materiais: só descrição e quantidade, sem preço */}
+            {(o.materiais?.length ?? 0) > 0 && (
+              <div className="cartao p-5">
+                <h2 className="text-[15px] font-semibold">
+                  {o.status === "concluido" ? "Materiais utilizados" : "Materiais que serão utilizados"}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">Já inclusos no valor do serviço.</p>
+                <ul className="mt-3 divide-y divide-slate-100 text-sm">
+                  {o.materiais.map((m, k) => (
+                    <li key={k} className="flex justify-between gap-3 py-2">
+                      <span className="text-slate-700">{m.nome}</span>
+                      <span className="shrink-0 font-medium text-tinta">
+                        {m.qtd.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} {m.unidade}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* Checklist e fotos (depois de feito) */}
             {o.status === "concluido" && o.checklist.some((c) => c.feito) && (
               <div className="cartao p-5">

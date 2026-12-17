@@ -3,6 +3,7 @@ import { banco } from "@/lib/sistema/db";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { tipoServico } from "@/lib/sistema/ordens";
 import { novoToken } from "@/lib/sistema/ordensServidor";
+import { materiaisDoKitPadrao, sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -29,15 +30,18 @@ export async function POST(request: Request, ctx: Ctx) {
       if (!k) return null;
       const equips = await tx<{ id: number }[]>`select id from equipamentos where cliente_id = ${k.cliente_id} and ativo order by id`;
       const t = tipoServico("PMOC");
+      // kit padrão do PMOC, se houver, vai junto
+      const materiais = await materiaisDoKitPadrao(tx, "PMOC", { equipamento_ids: equips.map((e) => e.id) });
       const [o] = await tx<{ id: number }[]>`
         insert into ordens (cliente_id, tipo_servico, descricao, status, agendado_para, tecnico_id, equipamento_ids, itens,
-          valor_total, garantia_dias, checklist, contrato_id, token_publico, aprovado_em, observacao_cliente)
+          materiais, valor_total, garantia_dias, checklist, contrato_id, token_publico, aprovado_em, observacao_cliente)
         values (${k.cliente_id}, 'PMOC', ${`Visita do contrato: ${k.nome}`}, ${agendado ? "agendado" : "aprovado"}, ${agendado},
           ${tecnico}, ${equips.map((e) => e.id)},
           ${tx.json([{ descricao: "Visita PMOC (incluída no contrato)", qtd: Math.max(1, equips.length), valor_unit: 0 }])},
-          0, ${t.garantia}, ${tx.json(t.checklist.map((item) => ({ item, feito: false })))}, ${id}, ${novoToken()}, now(),
+          ${tx.json(materiais as never)}, 0, ${t.garantia}, ${tx.json(t.checklist.map((item) => ({ item, feito: false })))}, ${id}, ${novoToken()}, now(),
           'Visita incluída na mensalidade do contrato.')
         returning id`;
+      await sincronizarEstoque(tx, o.id);
       await tx`update contratos set proxima_visita = coalesce(proxima_visita, current_date) + make_interval(months => periodicidade_meses)
         where id = ${id}`;
       return o.id;
