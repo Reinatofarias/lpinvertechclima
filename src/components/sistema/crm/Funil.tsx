@@ -256,7 +256,7 @@ export default function Funil() {
             </div>
           </div>
           <p className="text-xs text-slate-500">
-            Fechados e desqualificados mostram só os dos últimos {dias} dias. Orçamento criado e orçamento aprovado mudam a etapa sozinhos.
+            Fechados e desqualificados mostram só os dos últimos {dias} dias. A etapa muda sozinha com a agenda: orçamento criado, serviço aprovado, agendado, iniciado, concluído ou cancelado.
           </p>
 
           {/* Como está o atendimento */}

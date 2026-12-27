@@ -343,6 +343,23 @@ export async function criarEstruturaServicos(db: Sql) {
   await db`alter table clientes add column if not exists ciclo_em timestamptz`;
   await db`alter table clientes add column if not exists cobrado_em timestamptz`;
 
+  // Clientes cadastrados direto, com serviço na agenda, entram no funil com a data em que o serviço andou.
+  // Visita de contrato não conta. Roda uma vez por cliente (só quem está sem etapa).
+  await db`
+    with alvo as (
+      select o.cliente_id, bool_or(o.status <> 'orcamento') as fechou,
+        coalesce(min(coalesce(o.aprovado_em, o.concluido_em, o.criado_em)) filter (where o.status <> 'orcamento'), min(o.criado_em)) as quando
+      from ordens o join clientes c on c.id = o.cliente_id
+      where c.etapa is null and o.status <> 'cancelado' and o.contrato_id is null
+      group by o.cliente_id
+    ), movidos as (
+      update clientes c set etapa = case when a.fechou then 'ganho' else 'orcamento' end, etapa_em = a.quando
+      from alvo a where c.id = a.cliente_id and c.etapa is null
+      returning c.id, c.etapa, c.etapa_em
+    )
+    insert into crm_atividades (cliente_id, tipo, texto, para_etapa, usuario, criado_em)
+    select id, 'etapa', 'Entrou no funil pela agenda', etapa, 'Sistema', etapa_em from movidos`;
+
   // De quem é o celular que recebe avisos (0 = login principal; vazio = ainda não identificado)
   await db`alter table push_inscricoes add column if not exists usuario_id integer`;
 

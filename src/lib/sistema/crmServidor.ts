@@ -13,12 +13,14 @@ interface Quem {
 export async function moverEtapa(db: Sql, clienteId: number, para: Etapa, quem: Quem = {}, motivo?: string | null, texto?: string) {
   const [atual] = await db<{ etapa: string | null; status: string }[]>`select etapa, status from clientes where id = ${clienteId}`;
   if (!atual || atual.etapa === para) return false;
+  // cadastrado direto como cliente (sem passar pelo funil) entra na etapa sem virar "lead"
+  const cadastrado = atual.etapa === null && atual.status === "cliente" && para !== "desqualificado" && para !== "novo";
   // quem já fez serviço ou tem contrato continua cliente em qualquer etapa (senão sairia dos lembretes de limpeza)
   const [{ antigo }] = await db<{ antigo: boolean }[]>`
     select exists(select 1 from ordens where cliente_id = ${clienteId} and status = 'concluido')
       or exists(select 1 from contratos where cliente_id = ${clienteId} and ativo) as antigo`;
   await db`
-    update clientes set etapa = ${para}, etapa_em = now(), status = ${antigo ? "cliente" : statusDaEtapa(para)},
+    update clientes set etapa = ${para}, etapa_em = now(), status = ${antigo || cadastrado ? "cliente" : statusDaEtapa(para)},
       motivo_perda = ${para === "desqualificado" ? (motivo ?? null) : null}, atualizado_em = now()
     where id = ${clienteId}`;
   await db`
@@ -28,16 +30,32 @@ export async function moverEtapa(db: Sql, clienteId: number, para: Etapa, quem: 
   return true;
 }
 
-/** Avanço automático: só move para frente e nunca tira um lead de "fechado". */
+/**
+ * Avanço automático conforme a agenda: só move para frente e nunca tira um lead de "fechado".
+ * Quem foi cadastrado direto como cliente entra no funil no primeiro orçamento ou serviço.
+ */
 const ORDEM: Etapa[] = ["novo", "contato", "qualificado", "orcamento", "ganho"];
 export async function avancarAte(db: Sql, clienteId: number, para: Etapa, texto: string) {
   const [c] = await db<{ etapa: string | null; status: string }[]>`select etapa, status from clientes where id = ${clienteId}`;
   if (!c) return;
-  // cliente antigo (fora do funil) só entra se for fechamento de lead
-  if (!c.etapa) return;
   const i = ORDEM.indexOf(c.etapa as Etapa);
-  if (c.etapa !== "desqualificado" && i >= ORDEM.indexOf(para)) return;
+  if (c.etapa && c.etapa !== "desqualificado" && i >= ORDEM.indexOf(para)) return;
   await moverEtapa(db, clienteId, para, {}, null, texto);
+}
+
+/**
+ * O serviço que fechou o lead foi cancelado, excluído ou passado para outro cliente.
+ * Sem outro serviço aprovado nem contrato, ele sai de "Fechados" para a equipe decidir o que fazer.
+ */
+export async function recuarSeNaoFechou(db: Sql, clienteId: number, texto: string) {
+  const [c] = await db<{ etapa: string | null; fechado: boolean; orcamento: boolean }[]>`
+    select etapa,
+      exists(select 1 from ordens where cliente_id = ${clienteId} and status in ('aprovado','agendado','em_andamento','concluido'))
+        or exists(select 1 from contratos where cliente_id = ${clienteId} and ativo) as fechado,
+      exists(select 1 from ordens where cliente_id = ${clienteId}) as orcamento
+    from clientes where id = ${clienteId}`;
+  if (!c || c.etapa !== "ganho" || c.fechado) return;
+  await moverEtapa(db, clienteId, c.orcamento ? "orcamento" : "contato", {}, null, texto);
 }
 
 /**

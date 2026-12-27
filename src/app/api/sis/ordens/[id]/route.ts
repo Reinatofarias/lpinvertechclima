@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { excluirOrdens } from "@/lib/sistema/exclusoes";
 import { banco } from "@/lib/sistema/db";
-import { avancarAte } from "@/lib/sistema/crmServidor";
+import { avancarAte, recuarSeNaoFechou } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao, exigirSessaoCom } from "@/lib/sistema/api";
 import { avisarTecnicos } from "@/lib/sistema/avisosTecnico";
 import { partesValidas } from "@/lib/sistema/tecnicos";
@@ -46,7 +46,7 @@ export async function PUT(request: Request, ctx: Ctx) {
   const v = r.v;
   try {
     const db = await banco();
-    const [atual] = await db<{ status: string; agendado_para: Date | null }[]>`select status, agendado_para from ordens where id = ${id}`;
+    const [atual] = await db<{ status: string; agendado_para: Date | null; cliente_id: number }[]>`select status, agendado_para, cliente_id from ordens where id = ${id}`;
     if (!atual) return NextResponse.json({ erro: "Serviço não encontrado." }, { status: 404 });
     if (atual.status === "concluido") {
       return NextResponse.json({ erro: "Serviço concluído não pode ser alterado. Desfaça a conclusão antes." }, { status: 409 });
@@ -70,6 +70,11 @@ export async function PUT(request: Request, ctx: Ctx) {
       // já aprovado e mudou material/peça: o estoque é acertado (devolve o que saiu e tira o novo)
       return sincronizarEstoque(tx, id, { quem });
     });
+    // trocou o cliente do serviço: o funil acompanha os dois
+    if (atual.cliente_id !== v.cliente_id && atual.status !== "cancelado") {
+      await avancarAte(db, v.cliente_id, novoStatus === "orcamento" ? "orcamento" : "ganho", `Serviço nº ${id} passado para este cliente`);
+      await recuarSeNaoFechou(db, atual.cliente_id, `Serviço nº ${id} passado para outro cliente`);
+    }
     after(() => avisarTecnicos(db, id, { novos, remarcado, autor: s.sessao.pessoaId }).catch(() => 0));
     return NextResponse.json({ ok: true, avisos });
   } catch (e) {
@@ -130,14 +135,17 @@ export async function PATCH(request: Request, ctx: Ctx) {
       case "iniciar":
         if (["concluido", "cancelado"].includes(o.status)) return erro("Esse serviço já foi encerrado.");
         await db`update ordens set status = 'em_andamento', aprovado_em = coalesce(aprovado_em, now()), atualizado_em = now() where id = ${id}`;
+        await avancarAte(db, o.cliente_id, "ganho", "Serviço iniciado");
         break;
       case "cancelar":
         if (o.status === "concluido") return erro("Desfaça a conclusão antes de cancelar.");
         await db`update ordens set status = 'cancelado', atualizado_em = now() where id = ${id}`;
+        await recuarSeNaoFechou(db, o.cliente_id, `Serviço nº ${id} cancelado`);
         break;
       case "reabrir":
         if (o.status !== "cancelado") return erro("Só serviços cancelados podem ser reabertos.");
         await db`update ordens set status = 'orcamento', atualizado_em = now() where id = ${id}`;
+        await avancarAte(db, o.cliente_id, "orcamento", "Orçamento reaberto");
         break;
       case "checklist": {
         const lista = Array.isArray(b.checklist) ? b.checklist.slice(0, 40) : [];
@@ -225,7 +233,11 @@ export async function DELETE(_r: Request, ctx: Ctx) {
   if (!id) return NextResponse.json({ erro: "Serviço inválido." }, { status: 400 });
   try {
     const db = await banco();
-    await db.begin((tx) => excluirOrdens(tx, [id]));
+    await db.begin(async (tx) => {
+      const [o] = await tx<{ cliente_id: number }[]>`select cliente_id from ordens where id = ${id}`;
+      await excluirOrdens(tx, [id]);
+      if (o) await recuarSeNaoFechou(tx, o.cliente_id, `Serviço nº ${id} excluído`);
+    });
     return NextResponse.json({ ok: true });
   } catch (e) {
     return erroBanco(e);
