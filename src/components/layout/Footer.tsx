@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import Logo from "@/components/ui/Logo";
 import {
   COMPANY_NAME,
@@ -75,7 +76,10 @@ export default function Footer() {
         </div>
 
         <p className="mt-10 pt-6 border-t border-slate-200 text-slate-500 text-xs text-center">
-          © {COMPANY_YEAR} {COMPANY_NAME}. Todos os direitos reservados.
+          © {COMPANY_YEAR} {COMPANY_NAME}. Todos os direitos reservados.{" "}
+          <Link href="/privacidade" className="underline hover:text-blue-700 transition-colors">
+            Política de Privacidade
+          </Link>
         </p>
       </div>
     </footer>

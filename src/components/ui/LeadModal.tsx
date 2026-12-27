@@ -285,9 +285,12 @@ export default function LeadModal() {
                 </button>
               </form>
 
-              {/* GDPR Disclaimer */}
+              {/* Aviso de privacidade (LGPD) */}
               <p className="text-[10px] text-center text-slate-500 mt-4 leading-relaxed">
-                Seus dados estão protegidos. Usamos estas informações exclusivamente para prestar o seu atendimento.
+                Usamos seus dados para atender você e medir nossos anúncios, inclusive com o Google.{" "}
+                <a href="/privacidade" target="_blank" className="underline hover:text-slate-700">
+                  Política de Privacidade
+                </a>
               </p>
             </div>
           </motion.div>
