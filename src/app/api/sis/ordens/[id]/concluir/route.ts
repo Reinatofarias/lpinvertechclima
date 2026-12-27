@@ -78,7 +78,7 @@ export async function POST(request: Request, ctx: Ctx) {
       await calcularComissoes(tx, id, true);
 
       // 4. Aparelhos: data da última manutenção / instalação (é o que alimenta os lembretes de limpeza)
-      await registrarServicoNosAparelhos(tx, { ...o, data });
+      await registrarServicoNosAparelhos(tx, { ...o, id, data });
 
       // 5. Lead vira cliente
       await tx`update clientes set status = 'cliente', atualizado_em = now() where id = ${o.cliente_id} and status <> 'cliente'`;
