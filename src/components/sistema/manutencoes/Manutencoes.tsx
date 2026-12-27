@@ -29,13 +29,14 @@ function addDias(iso: string, n: number) {
 
 export default function Manutencoes() {
   const [dias, setDias] = useState(30);
-  const [dados, setDados] = useState<{ linhas: LinhaLembrete[]; semData: Array<{ cliente_id: number; cliente_nome: string; qtd: number }> } | null>(null);
+  const [dados, setDados] = useState<{ linhas: LinhaLembrete[]; semData: Array<{ cliente_id: number; cliente_nome: string; qtd: number }>; programados: Array<{ cliente_id: number; cliente_nome: string; proxima: string; ultima: string }> } | null>(null);
   const [erro, setErro] = useState<ErroApi | null>(null);
   const [rodada, setRodada] = useState(0);
   const [modelo, setModelo] = useState(MSG_LEMBRETE_PADRAO);
   const [editando, setEditando] = useState(false);
   const [verAvisados, setVerAvisados] = useState(false);
   const [verSemData, setVerSemData] = useState(false);
+  const [verProgramados, setVerProgramados] = useState(true);
   const recarregar = useCallback(() => setRodada((r) => r + 1), []);
 
   useEffect(() => {
@@ -82,7 +83,7 @@ export default function Manutencoes() {
     <div className="space-y-5">
       <Cabecalho
         titulo="Lembretes de limpeza"
-        descricao="Clientes que precisam de nova higienização. Mande o lembrete pelo WhatsApp com um toque."
+        descricao="Serviço concluído entra aqui sozinho. Quando chegar a hora, mande o lembrete pelo WhatsApp com um toque."
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -133,7 +134,7 @@ export default function Manutencoes() {
             <div className="cartao p-8 text-center">
               <Sparkles className="mx-auto text-emerald-500" />
               <p className="mt-2 font-semibold text-slate-800">Ninguém para lembrar agora</p>
-              <p className="text-sm text-slate-500">Os clientes aparecem aqui quando a limpeza estiver perto de vencer.</p>
+              <p className="text-sm text-slate-500">Os clientes já atendidos estão na lista abaixo e sobem para cá quando a limpeza estiver perto de vencer.</p>
             </div>
           )}
 
@@ -146,6 +147,32 @@ export default function Manutencoes() {
                 <div className="mt-2">
                   <Grupo titulo="" cor="" itens={grupos.avisados} modelo={modelo} onMudou={recarregar} />
                 </div>
+              )}
+            </div>
+          )}
+
+          {dados.programados.length > 0 && (
+            <div className="cartao p-4">
+              <button onClick={() => setVerProgramados(!verProgramados)} className="flex w-full items-center justify-between text-left">
+                <span>
+                  <span className="block font-semibold text-slate-800">Já programados ({dados.programados.length})</span>
+                  <span className="text-sm text-slate-500">Clientes atendidos, com a data em que a próxima limpeza vence.</span>
+                </span>
+                <ChevronDown size={18} className={`shrink-0 text-slate-400 ${verProgramados ? "rotate-180" : ""}`} />
+              </button>
+              {verProgramados && (
+                <ul className="mt-3 divide-y divide-slate-100 text-sm">
+                  {dados.programados.map((c) => (
+                    <li key={c.cliente_id}>
+                      <Link href={`/sistema/clientes/${c.cliente_id}`} className="flex justify-between gap-3 py-2.5">
+                        <span className="min-w-0 truncate font-medium text-slate-800">{c.cliente_nome}</span>
+                        <span className="shrink-0 text-slate-500">
+                          feito {dataBR(c.ultima).slice(0, 5)} · vence <b className="font-semibold text-slate-700">{dataBR(c.proxima)}</b>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
           )}

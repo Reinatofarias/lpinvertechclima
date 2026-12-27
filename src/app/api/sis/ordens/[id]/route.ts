@@ -3,6 +3,7 @@ import { excluirOrdens } from "@/lib/sistema/exclusoes";
 import { banco } from "@/lib/sistema/db";
 import { avancarAte, recuarSeNaoFechou } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao, exigirSessaoCom } from "@/lib/sistema/api";
+import { acertarAutomatico } from "@/lib/sistema/limpezas";
 import { avisarTecnicos } from "@/lib/sistema/avisosTecnico";
 import { partesValidas } from "@/lib/sistema/tecnicos";
 import { lerTecnicos, salvarTecnicos } from "@/lib/sistema/tecnicosServidor";
@@ -178,6 +179,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
             pago_em = null, lancamento_id = null, comissao_valor = 0, atualizado_em = now() where id = ${id}`;
           await tx`update ordem_tecnicos set valor_parte = 0, comissao_valor = 0 where ordem_id = ${id}`;
           if (o.lancamento_id) await tx`delete from fin_lancamentos where id = ${o.lancamento_id}`;
+          await acertarAutomatico(tx, o.cliente_id);
           // o estoque é acertado no fim (com baixa na aprovação, o material continua fora: o serviço segue aprovado)
         });
         break;
@@ -236,7 +238,10 @@ export async function DELETE(_r: Request, ctx: Ctx) {
     await db.begin(async (tx) => {
       const [o] = await tx<{ cliente_id: number }[]>`select cliente_id from ordens where id = ${id}`;
       await excluirOrdens(tx, [id]);
-      if (o) await recuarSeNaoFechou(tx, o.cliente_id, `Serviço nº ${id} excluído`);
+      if (o) {
+        await acertarAutomatico(tx, o.cliente_id);
+        await recuarSeNaoFechou(tx, o.cliente_id, `Serviço nº ${id} excluído`);
+      }
     });
     return NextResponse.json({ ok: true });
   } catch (e) {

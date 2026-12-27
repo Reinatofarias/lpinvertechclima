@@ -19,6 +19,14 @@ export async function POST(request: Request, ctx: Ctx) {
   const qtd = Math.min(Math.max(Number(b.quantidade) || 1, 1), 30);
   try {
     const db = await banco();
+    // o aparelho automático (criado por um serviço concluído) dá lugar ao de verdade, que herda a data da limpeza
+    const [auto] = await db<{ ultima: string | null; instalado: string | null }[]>`
+      select to_char(ultima_manutencao, 'YYYY-MM-DD') as ultima, to_char(instalado_em, 'YYYY-MM-DD') as instalado
+      from equipamentos where cliente_id = ${id} and automatico and ativo limit 1`;
+    if (auto && !v.ultima_manutencao && !v.instalado_em) {
+      v.ultima_manutencao = auto.ultima;
+      v.instalado_em = auto.instalado;
+    }
     const ids: number[] = [];
     for (let i = 0; i < qtd; i++) {
       const [row] = await db<{ id: number }[]>`
@@ -29,6 +37,7 @@ export async function POST(request: Request, ctx: Ctx) {
         returning id`;
       ids.push(row.id);
     }
+    await db`delete from equipamentos where cliente_id = ${id} and automatico`;
     return NextResponse.json({ ok: true, ids });
   } catch (e) {
     return erroBanco(e);

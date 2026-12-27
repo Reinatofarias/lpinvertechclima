@@ -176,7 +176,7 @@ export default function DetalheCliente({ id }: { id: number }) {
           </button>
         </div>
         {d.equipamentos.length === 0 ? (
-          <Vazio texto="Nenhum aparelho cadastrado. Cadastre para receber os lembretes de limpeza." />
+          <Vazio texto="Nenhum aparelho cadastrado. O lembrete de limpeza é criado sozinho quando um serviço for concluído." />
         ) : (
           <ul className="mt-3 space-y-2">
             {d.equipamentos.map((e) => {

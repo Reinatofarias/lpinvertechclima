@@ -3,7 +3,7 @@ import { banco } from "@/lib/sistema/db";
 import { avancarAte } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { calcularComissoes } from "@/lib/sistema/tecnicosServidor";
-import { tipoServico } from "@/lib/sistema/ordens";
+import { registrarServicoNosAparelhos } from "@/lib/sistema/limpezas";
 import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -77,16 +77,8 @@ export async function POST(request: Request, ctx: Ctx) {
       // 3. Valor e comissão de cada técnico, com o % cadastrado hoje em Equipe
       await calcularComissoes(tx, id, true);
 
-      // 4. Aparelhos: data da última manutenção / instalação
-      if (o.equipamento_ids?.length) {
-        if (o.tipo_servico === "Instalação") {
-          await tx`update equipamentos set instalado_em = coalesce(instalado_em, ${data}::date),
-            ultima_manutencao = ${data}::date, lembrete_enviado_em = null where id = any(${o.equipamento_ids})`;
-        } else if (tipoServico(o.tipo_servico).atualizaManutencao) {
-          await tx`update equipamentos set ultima_manutencao = ${data}::date, lembrete_enviado_em = null
-            where id = any(${o.equipamento_ids})`;
-        }
-      }
+      // 4. Aparelhos: data da última manutenção / instalação (é o que alimenta os lembretes de limpeza)
+      await registrarServicoNosAparelhos(tx, { ...o, data });
 
       // 5. Lead vira cliente
       await tx`update clientes set status = 'cliente', atualizado_em = now() where id = ${o.cliente_id} and status <> 'cliente'`;

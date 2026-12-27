@@ -1,5 +1,6 @@
 import "server-only";
 import type postgres from "postgres";
+import { incluirAtendidos } from "./limpezas";
 
 // ============================================
 // Estrutura do sistema de serviços (clientes, OS, PMOC, estoque…)
@@ -359,6 +360,10 @@ export async function criarEstruturaServicos(db: Sql) {
     )
     insert into crm_atividades (cliente_id, tipo, texto, para_etapa, usuario, criado_em)
     select id, 'etapa', 'Entrou no funil pela agenda', etapa, 'Sistema', etapa_em from movidos`;
+
+  // Lembretes de limpeza: aparelho criado sozinho quando o cliente não tem nenhum cadastrado
+  await db`alter table equipamentos add column if not exists automatico boolean not null default false`;
+  await incluirAtendidos(db);
 
   // De quem é o celular que recebe avisos (0 = login principal; vazio = ainda não identificado)
   await db`alter table push_inscricoes add column if not exists usuario_id integer`;

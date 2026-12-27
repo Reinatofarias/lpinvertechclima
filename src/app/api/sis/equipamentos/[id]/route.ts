@@ -26,7 +26,7 @@ export async function PUT(request: Request, ctx: Ctx) {
       update equipamentos set tipo = ${v.tipo}, marca = ${v.marca}, modelo = ${v.modelo}, btus = ${v.btus},
         local = ${v.local}, numero_serie = ${v.numero_serie}, instalado_em = ${v.instalado_em}::date,
         ultima_manutencao = ${v.ultima_manutencao}::date, intervalo_meses = ${v.intervalo_meses},
-        observacao = ${v.observacao}, ativo = ${v.ativo}
+        observacao = ${v.observacao}, ativo = ${v.ativo}, automatico = false
       where id = ${id}`;
     return NextResponse.json({ ok: true });
   } catch (e) {
