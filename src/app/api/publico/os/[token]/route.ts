@@ -2,6 +2,8 @@ import { NextResponse, after } from "next/server";
 import { banco } from "@/lib/sistema/db";
 import { avancarAte } from "@/lib/sistema/crmServidor";
 import { assinarRecibo, carregarOrdem, paraPublica } from "@/lib/sistema/ordensServidor";
+import { copiaECola, normalizarChave } from "@/lib/sistema/pix";
+import { MARCA } from "@/lib/sistema/marca";
 import { enviarAviso } from "@/lib/sistema/push";
 import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
@@ -18,7 +20,17 @@ export async function GET(_r: Request, ctx: Ctx) {
     const db = await banco();
     const o = await carregarOrdem(db, { token });
     if (!o || o.status === "cancelado") return NextResponse.json({ erro: "Link inválido ou expirado." }, { status: 404 });
-    return NextResponse.json({ ordem: paraPublica(o) }, { headers: { "Cache-Control": "no-store" } });
+    // valor em aberto: mostra o Pix, se a chave estiver cadastrada
+    let pix = null;
+    if (!o.pago && o.valor_total > 0 && ["em_andamento", "concluido"].includes(o.status)) {
+      const cfg = Object.fromEntries(
+        (await db<{ chave: string; valor: string }[]>`select chave, valor from sis_config where chave in ('chave_pix','pix_tipo','pix_nome')`).map((c) => [c.chave, c.valor]),
+      );
+      const chave = normalizarChave(cfg.pix_tipo ?? "", cfg.chave_pix ?? "");
+      const nome = cfg.pix_nome || MARCA.nome;
+      if (chave) pix = { chave, nome, copia: copiaECola({ chave, nome, valor: o.valor_total, txid: `OS${o.id}` }) };
+    }
+    return NextResponse.json({ ordem: { ...paraPublica(o), pix } }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("[os publica]", e);
     return NextResponse.json({ erro: "Não foi possível abrir agora. Tente de novo." }, { status: 500 });

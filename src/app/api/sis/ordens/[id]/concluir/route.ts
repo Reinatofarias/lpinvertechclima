@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
 import { avancarAte } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
+import { calcularComissoes } from "@/lib/sistema/tecnicosServidor";
 import { tipoServico } from "@/lib/sistema/ordens";
 import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
@@ -41,10 +42,9 @@ export async function POST(request: Request, ctx: Ctx) {
         valor_total: number;
         garantia_dias: number;
         equipamento_ids: number[];
-        tecnico_id: number | null;
       }[]>`
         select o.status, o.cliente_id, c.nome as cliente_nome, o.tipo_servico, o.valor_total::float8 as valor_total,
-          o.garantia_dias, o.equipamento_ids, o.tecnico_id
+          o.garantia_dias, o.equipamento_ids
         from ordens o join clientes c on c.id = o.cliente_id where o.id = ${id} for update of o`;
       if (!o) return "Serviço não encontrado.";
       if (o.status === "concluido") return "Esse serviço já foi concluído.";
@@ -65,22 +65,17 @@ export async function POST(request: Request, ctx: Ctx) {
         lancamentoId = l.id;
       }
 
-      // 2. Comissão do técnico
-      let pct = 0;
-      if (o.tecnico_id) {
-        const [t] = await tx<{ pct: number }[]>`select comissao_pct::float8 as pct from fin_pessoas where id = ${o.tecnico_id}`;
-        pct = t?.pct ?? 0;
-      }
-
-      // 3. A OS
+      // 2. A OS
       await tx`
         update ordens set status = 'concluido', concluido_em = now(),
           garantia_ate = case when garantia_dias > 0 then ${data}::date + garantia_dias else null end,
           pago = ${pago || o.valor_total === 0}, pago_em = ${pago || o.valor_total === 0 ? tx`now()` : null},
-          forma_pagamento = ${forma}, lancamento_id = ${lancamentoId}, comissao_pct = ${pct},
-          comissao_valor = round(${o.valor_total}::numeric * ${pct}::numeric / 100, 2),
+          forma_pagamento = ${forma}, lancamento_id = ${lancamentoId},
           aprovado_em = coalesce(aprovado_em, now()), atualizado_em = now()
         where id = ${id}`;
+
+      // 3. Valor e comissão de cada técnico, com o % cadastrado hoje em Equipe
+      await calcularComissoes(tx, id, true);
 
       // 4. Aparelhos: data da última manutenção / instalação
       if (o.equipamento_ids?.length) {

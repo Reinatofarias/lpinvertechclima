@@ -3,7 +3,7 @@ import { banco } from "@/lib/sistema/db";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 
 // Configurações simples (textos das mensagens, links). Só chaves conhecidas.
-const CHAVES = ["msg_lembrete", "link_avaliacao_google", "chave_pix", "estoque_baixa_em"];
+const CHAVES = ["msg_lembrete", "link_avaliacao_google", "chave_pix", "pix_tipo", "pix_nome", "estoque_baixa_em"];
 
 // GET /api/sis/config → { valores: { chave: valor } }
 export async function GET() {

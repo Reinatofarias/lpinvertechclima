@@ -1,9 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { excluirOrdens } from "@/lib/sistema/exclusoes";
 import { banco } from "@/lib/sistema/db";
 import { avancarAte } from "@/lib/sistema/crmServidor";
-import { erroBanco, exigirSessao } from "@/lib/sistema/api";
-import { assinarRecibo, carregarOrdem, validarOrdem } from "@/lib/sistema/ordensServidor";
+import { erroBanco, exigirSessao, exigirSessaoCom } from "@/lib/sistema/api";
+import { avisarTecnicos } from "@/lib/sistema/avisosTecnico";
+import { partesValidas } from "@/lib/sistema/tecnicos";
+import { lerTecnicos, salvarTecnicos } from "@/lib/sistema/tecnicosServidor";
+import { assinarRecibo, carregarOrdem, semDinheiroInterno, validarOrdem } from "@/lib/sistema/ordensServidor";
 import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -14,15 +17,15 @@ async function idDe(ctx: Ctx) {
 
 // GET /api/sis/ordens/:id
 export async function GET(_r: Request, ctx: Ctx) {
-  const negado = await exigirSessao();
-  if (negado) return negado;
+  const s = await exigirSessaoCom();
+  if ("negado" in s) return s.negado;
   const id = await idDe(ctx);
   if (!id) return NextResponse.json({ erro: "Serviço inválido." }, { status: 400 });
   try {
     const db = await banco();
     const ordem = await carregarOrdem(db, { id });
     if (!ordem) return NextResponse.json({ erro: "Serviço não encontrado." }, { status: 404 });
-    return NextResponse.json({ ordem });
+    return NextResponse.json({ ordem: s.sessao.papel === "admin" ? ordem : semDinheiroInterno(ordem) });
   } catch (e) {
     return erroBanco(e);
   }
@@ -30,8 +33,8 @@ export async function GET(_r: Request, ctx: Ctx) {
 
 // PUT /api/sis/ordens/:id → editar (antes de concluir)
 export async function PUT(request: Request, ctx: Ctx) {
-  const negado = await exigirSessao();
-  if (negado) return negado;
+  const s = await exigirSessaoCom();
+  if ("negado" in s) return s.negado;
   const id = await idDe(ctx);
   if (!id) return NextResponse.json({ erro: "Serviço inválido." }, { status: 400 });
   let b: Record<string, unknown> = {};
@@ -43,7 +46,7 @@ export async function PUT(request: Request, ctx: Ctx) {
   const v = r.v;
   try {
     const db = await banco();
-    const [atual] = await db<{ status: string }[]>`select status from ordens where id = ${id}`;
+    const [atual] = await db<{ status: string; agendado_para: Date | null }[]>`select status, agendado_para from ordens where id = ${id}`;
     if (!atual) return NextResponse.json({ erro: "Serviço não encontrado." }, { status: 404 });
     if (atual.status === "concluido") {
       return NextResponse.json({ erro: "Serviço concluído não pode ser alterado. Desfaça a conclusão antes." }, { status: 409 });
@@ -52,18 +55,22 @@ export async function PUT(request: Request, ctx: Ctx) {
     const novoStatus =
       atual.status === "aprovado" && v.agendado_para ? "agendado" : atual.status === "agendado" && !v.agendado_para ? "aprovado" : atual.status;
     const quem = Number(b.criado_por_id) || null;
+    const remarcado = (atual.agendado_para?.toISOString() ?? null) !== v.agendado_para;
+    let novos: number[] = [];
     const avisos = await db.begin(async (tx) => {
       await tx`
         update ordens set cliente_id = ${v.cliente_id}, tipo_servico = ${v.tipo_servico}, descricao = ${v.descricao},
-          agendado_para = ${v.agendado_para}, tecnico_id = ${v.tecnico_id}, equipamento_ids = ${v.equipamento_ids},
+          agendado_para = ${v.agendado_para}, confirmacao_enviada_em = case when ${remarcado} then null else confirmacao_enviada_em end, equipamento_ids = ${v.equipamento_ids},
           itens = ${tx.json(v.itens as never)}, materiais = ${tx.json(v.materiais as never)}, desconto = ${v.desconto},
           valor_total = ${v.valor_total}, validade_dias = ${v.validade_dias}, garantia_dias = ${v.garantia_dias},
           checklist = ${tx.json(v.checklist as never)}, observacao_cliente = ${v.observacao_cliente}, status = ${novoStatus},
           atualizado_em = now()
         where id = ${id}`;
+      if (v.tecnicos) novos = await salvarTecnicos(tx, id, v.tecnicos);
       // já aprovado e mudou material/peça: o estoque é acertado (devolve o que saiu e tira o novo)
       return sincronizarEstoque(tx, id, { quem });
     });
+    after(() => avisarTecnicos(db, id, { novos, remarcado, autor: s.sessao.pessoaId }).catch(() => 0));
     return NextResponse.json({ ok: true, avisos });
   } catch (e) {
     return erroBanco(e);
@@ -71,10 +78,10 @@ export async function PUT(request: Request, ctx: Ctx) {
 }
 
 // PATCH /api/sis/ordens/:id { acao, ... }
-// acoes: aprovar | agendar | iniciar | cancelar | reabrir | checklist | marcar_pago | desfazer_conclusao | assinar | avaliacao
+// acoes: aprovar | agendar | iniciar | cancelar | reabrir | checklist | marcar_pago | desfazer_conclusao | assinar | avaliacao | tecnicos | confirmacao | retomada
 export async function PATCH(request: Request, ctx: Ctx) {
-  const negado = await exigirSessao();
-  if (negado) return negado;
+  const s = await exigirSessaoCom();
+  if ("negado" in s) return s.negado;
   const id = await idDe(ctx);
   if (!id) return NextResponse.json({ erro: "Serviço inválido." }, { status: 400 });
   let b: Record<string, unknown> = {};
@@ -99,10 +106,25 @@ export async function PATCH(request: Request, ctx: Ctx) {
         if (["concluido", "cancelado"].includes(o.status)) return erro("Esse serviço já foi encerrado.");
         const d = typeof b.agendado_para === "string" ? new Date(b.agendado_para) : null;
         if (!d || isNaN(d.getTime())) return NextResponse.json({ erro: "Escolha dia e hora." }, { status: 400 });
-        const tec = Number(b.tecnico_id) || null;
-        await db`update ordens set agendado_para = ${d.toISOString()}, tecnico_id = coalesce(${tec}, tecnico_id),
-          status = case when status in ('orcamento','aprovado') then 'agendado' else status end,
-          aprovado_em = coalesce(aprovado_em, now()), atualizado_em = now() where id = ${id}`;
+        const tecs = lerTecnicos(b);
+        const iso = d.toISOString();
+        const [antes] = await db<{ mudou: boolean }[]>`select agendado_para is distinct from ${iso}::timestamptz as mudou from ordens where id = ${id}`;
+        const novos = await db.begin(async (tx) => {
+          await tx`update ordens set agendado_para = ${iso},
+            confirmacao_enviada_em = case when ${antes.mudou} then null else confirmacao_enviada_em end,
+            status = case when status in ('orcamento','aprovado') then 'agendado' else status end,
+            aprovado_em = coalesce(aprovado_em, now()), atualizado_em = now() where id = ${id}`;
+          return tecs?.length ? salvarTecnicos(tx, id, tecs) : [];
+        });
+        await avancarAte(db, o.cliente_id, "ganho", "Serviço agendado");
+        // estava só aprovado, sem data: para o técnico o serviço é novo agora
+        const chegouAgora = ["orcamento", "aprovado"].includes(o.status);
+        after(async () => {
+          const todos = chegouAgora
+            ? (await db<{ pessoa_id: number }[]>`select pessoa_id from ordem_tecnicos where ordem_id = ${id}`).map((t) => t.pessoa_id)
+            : novos;
+          await avisarTecnicos(db, id, { novos: todos, remarcado: antes.mudou, autor: s.sessao.pessoaId }).catch(() => 0);
+        });
         break;
       }
       case "iniciar":
@@ -146,6 +168,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
         await db.begin(async (tx) => {
           await tx`update ordens set status = 'em_andamento', concluido_em = null, garantia_ate = null, pago = false,
             pago_em = null, lancamento_id = null, comissao_valor = 0, atualizado_em = now() where id = ${id}`;
+          await tx`update ordem_tecnicos set valor_parte = 0, comissao_valor = 0 where ordem_id = ${id}`;
           if (o.lancamento_id) await tx`delete from fin_lancamentos where id = ${o.lancamento_id}`;
           // o estoque é acertado no fim (com baixa na aprovação, o material continua fora: o serviço segue aprovado)
         });
@@ -155,6 +178,29 @@ export async function PATCH(request: Request, ctx: Ctx) {
         if (msg) return NextResponse.json({ erro: msg }, { status: 400 });
         break;
       }
+      case "tecnicos": {
+        const lista = lerTecnicos(b) ?? [];
+        const comPartes = lista.some((t) => t.parte !== undefined && t.parte !== null);
+        if (s.sessao.papel !== "admin" && (comPartes || o.status === "concluido")) {
+          return NextResponse.json({ erro: "Só o administrador muda a divisão ou os técnicos de um serviço concluído." }, { status: 403 });
+        }
+        if (o.status === "cancelado") return erro("Esse serviço foi cancelado.");
+        if (!partesValidas(lista.map((t) => t.parte ?? null))) {
+          return NextResponse.json({ erro: "A divisão entre os técnicos precisa somar 100%." }, { status: 400 });
+        }
+        const novos = await db.begin((tx) => salvarTecnicos(tx, id, lista));
+        after(() => avisarTecnicos(db, id, { novos, remarcado: false, autor: s.sessao.pessoaId }).catch(() => 0));
+        break;
+      }
+      case "confirmacao":
+        await db`update ordens set confirmacao_enviada_em = now() where id = ${id}`;
+        break;
+      case "retomada":
+        await db`update ordens set retomada_em = now() where id = ${id}`;
+        await db`insert into crm_atividades (cliente_id, tipo, texto, usuario, pessoa_id)
+          values (${o.cliente_id}, 'whatsapp', ${`Retomada do orçamento nº ${id}`}, ${s.sessao.nome}, ${s.sessao.pessoaId})`;
+        await db`update clientes set ultimo_contato_em = now() where id = ${o.cliente_id}`;
+        break;
       case "avaliacao":
         await db`update ordens set avaliacao_pedida_em = now() where id = ${id}`;
         break;

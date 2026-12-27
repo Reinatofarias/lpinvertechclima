@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, MapPin, MessageCircle, Navigation } from "lucide-react";
 import { linkWhatsapp } from "@/lib/sistema/clientes";
+import { fraseTecnicos } from "@/lib/sistema/tecnicos";
 import { MARCA } from "@/lib/sistema/marca";
 import { api } from "../financeiro/comum";
 
@@ -35,14 +36,14 @@ export default function Chegada({
   ordemId,
   cliente,
   telefone,
-  tecnico,
+  tecnicos,
   servico,
   onMudou,
 }: {
   ordemId: number;
   cliente: string;
   telefone: string | null;
-  tecnico: string | null;
+  tecnicos: string[];
   servico: string;
   onMudou: () => void;
 }) {
@@ -56,11 +57,12 @@ export default function Chegada({
   }, [ordemId]);
 
   const primeiro = cliente.split(" ")[0];
-  const quem = tecnico ? `o técnico ${tecnico}` : "o nosso técnico";
+  const varios = tecnicos.length > 1;
+  const quem = tecnicos.length ? fraseTecnicos(tecnicos) : "o nosso técnico";
   const mensagem = (tipo: "a_caminho" | "chegou") =>
     tipo === "a_caminho"
-      ? `Olá, ${primeiro}! Aqui é da ${MARCA.nome}. ${quem.charAt(0).toUpperCase() + quem.slice(1)} está a caminho para o serviço de ${servico.toLowerCase()} e chega em breve.`
-      : `Olá, ${primeiro}! ${quem.charAt(0).toUpperCase() + quem.slice(1)} da ${MARCA.nome} chegou ao local. Por favor, abra a porta para ele. Obrigado!`;
+      ? `Olá, ${primeiro}! Aqui é da ${MARCA.nome}. ${quem.charAt(0).toUpperCase() + quem.slice(1)} ${varios ? "estão" : "está"} a caminho para o serviço de ${servico.toLowerCase()} e ${varios ? "chegam" : "chega"} em breve.`
+      : `Olá, ${primeiro}! ${quem.charAt(0).toUpperCase() + quem.slice(1)} da ${MARCA.nome} ${varios ? "chegaram" : "chegou"} ao local. Por favor, abra a porta para ${varios ? "eles" : "ele"}. Obrigado!`;
 
   async function marcar(tipo: "a_caminho" | "chegou") {
     setOcupado(tipo);

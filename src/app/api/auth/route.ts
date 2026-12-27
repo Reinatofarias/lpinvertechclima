@@ -11,6 +11,7 @@ import {
   type Sessao,
 } from "@/lib/sistema/auth";
 import { banco } from "@/lib/sistema/db";
+import { contarTentativa, limparTentativas } from "@/lib/sistema/tentativas";
 import { entrarComUsuario } from "@/lib/sistema/usuarios";
 
 // POST /api/auth  → entrar
@@ -27,6 +28,21 @@ export async function POST(request: Request) {
   } catch {}
   const login = normalizarUsuario(body.usuario ?? "");
   const senha = body.senha ?? "";
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "sem-ip";
+
+  // Bloqueio por excesso de erros. Se o banco falhar, o login principal continua funcionando.
+  try {
+    const espera = await contarTentativa(await banco(), login, ip);
+    if (espera) {
+      return NextResponse.json(
+        { erro: `Muitas tentativas com senha errada. Espere ${espera} ${espera === 1 ? "minuto" : "minutos"} e tente de novo.` },
+        { status: 429 },
+      );
+    }
+  } catch (e) {
+    console.error("[login] contagem de tentativas", e);
+  }
+
   let sessao: Sessao | null = null;
   if (iguais(login, USUARIO_PADRAO)) {
     // login principal da empresa (senha da Vercel)
@@ -45,6 +61,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ erro: "Usuário ou senha incorretos." }, { status: 401 });
   }
 
+  try {
+    await limparTentativas(await banco(), login, ip);
+  } catch {}
   const res = NextResponse.json({ ok: true });
   res.cookies.set(SESSION_COOKIE, await criarToken(sessao), {
     httpOnly: true,

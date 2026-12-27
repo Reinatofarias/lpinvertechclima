@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
+import { nomesTecnicos } from "@/lib/sistema/tecnicosServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 
 const reData = /^\d{4}-\d{2}-\d{2}$/;
@@ -20,6 +21,8 @@ export async function GET(request: Request) {
       select
         count(*) filter (where o.status = 'concluido' and ${periodo})::int as servicos,
         coalesce(sum(o.valor_total) filter (where o.status = 'concluido' and ${periodo}), 0)::float8 as faturado,
+        coalesce(sum(o.custo_material) filter (where o.status = 'concluido' and ${periodo}), 0)::float8 as material,
+        coalesce(sum(o.comissao_valor) filter (where o.status = 'concluido' and ${periodo}), 0)::float8 as comissao,
         count(*) filter (where (o.criado_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date)::int as orcamentos,
         count(*) filter (where (o.criado_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date
           and o.aprovado_em is not null)::int as aprovados,
@@ -28,16 +31,26 @@ export async function GET(request: Request) {
       from ordens o`;
 
     const porTipo = await db`
-      select o.tipo_servico as nome, count(*)::int as qtd, sum(o.valor_total)::float8 as total
+      select o.tipo_servico as nome, count(*)::int as qtd, sum(o.valor_total)::float8 as total,
+        sum(o.custo_material)::float8 as material, sum(o.comissao_valor)::float8 as comissao
       from ordens o where o.status = 'concluido' and ${periodo}
       group by 1 order by total desc`;
 
     const porTecnico = await db`
-      select coalesce(p.nome, 'Sem técnico') as nome, count(*)::int as qtd, sum(o.valor_total)::float8 as total,
-        sum(o.comissao_valor)::float8 as comissao, max(o.comissao_pct)::float8 as pct
-      from ordens o left join fin_pessoas p on p.id = o.tecnico_id
+      select coalesce(p.nome, 'Sem técnico') as nome, count(*)::int as qtd,
+        count(*) filter (where (select count(*) from ordem_tecnicos x where x.ordem_id = o.id) > 1)::int as em_equipe,
+        sum(case when t.pessoa_id is null then o.valor_total else t.valor_parte end)::float8 as total,
+        coalesce(sum(t.comissao_valor), 0)::float8 as comissao
+      from ordens o left join ordem_tecnicos t on t.ordem_id = o.id left join fin_pessoas p on p.id = t.pessoa_id
       where o.status = 'concluido' and ${periodo}
       group by 1 order by total desc`;
+
+    const servicos = await db`
+      select o.id, o.tipo_servico as tipo, c.nome as cliente, o.concluido_em, o.valor_total::float8 as valor,
+        o.custo_material::float8 as material, o.comissao_valor::float8 as comissao, ${nomesTecnicos(db)} as tecnicos
+      from ordens o join clientes c on c.id = o.cliente_id
+      where o.status = 'concluido' and ${periodo}
+      order by o.concluido_em desc limit 200`;
 
     // Leads que chegaram no período: de onde vieram, quantos fecharam e quanto já faturaram
     const porOrigem = await db`
@@ -67,7 +80,7 @@ export async function GET(request: Request) {
         and (ls.criado_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date
       group by 1 order by leads desc limit 15`;
 
-    return NextResponse.json({ resumo, porTipo, porTecnico, porOrigem, termos });
+    return NextResponse.json({ resumo, porTipo, porTecnico, servicos, porOrigem, termos });
   } catch (e) {
     return erroBanco(e);
   }

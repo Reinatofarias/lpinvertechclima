@@ -28,6 +28,8 @@ export interface LeadCard {
   primeiro_contato_em: string | null;
   ultimo_contato_em: string | null;
   criado_em: string;
+  /** Já era cliente ou tinha sido descartado e chamou de novo. */
+  voltou: boolean;
   contatos: number;
   valor: number | null;
 }
@@ -398,6 +400,7 @@ function Cartao({ l, hoje, agora, onAbrir, onArrastar, onSoltar }: { l: LeadCard
         <span className="mt-0.5 block truncate text-xs text-slate-500">
           {[l.origem, l.campanha, l.bairro].filter(Boolean).join(" · ") || "Origem não informada"}
         </span>
+        {l.voltou && !fim && <span className="selo selo-marca mt-2">Chamou de novo</span>}
         {l.etapa === "desqualificado" && l.motivo_perda && <span className="selo selo-negativo mt-2">{l.motivo_perda}</span>}
         {l.valor !== null && l.valor > 0 && !fim && <span className="valor mt-2 block text-sm font-medium text-tinta">{dinheiro(l.valor)}</span>}
         {(semContatoAtrasado || retornoVencido) && (

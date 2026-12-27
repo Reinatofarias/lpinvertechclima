@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import type postgres from "postgres";
 import { totalItens, type ItemOrdem, type Ordem, type OrdemPublica, type ChecklistItem } from "./ordens";
 import { nomeEquipamento } from "./clientes";
+import { lerTecnicos, nomesTecnicos, temTecnico } from "./tecnicosServidor";
+import { partesValidas } from "./tecnicos";
 import { limparMateriais, type MaterialOrdem, type MaterialVisto } from "./materiais";
 
 type Sql = ReturnType<typeof postgres>;
@@ -35,7 +37,10 @@ export function validarOrdem(b: Record<string, unknown>) {
     .map(Number)
     .filter((n) => Number.isInteger(n) && n > 0)
     .slice(0, 50);
-  const tecnico_id = Number.isInteger(Number(b.tecnico_id)) && Number(b.tecnico_id) > 0 ? Number(b.tecnico_id) : null;
+  const tecnicos = lerTecnicos(b);
+  if (tecnicos && !partesValidas(tecnicos.map((t) => t.parte ?? null))) {
+    return { ok: false as const, erro: "A divisão entre os técnicos precisa somar 100%." };
+  }
   const ag = typeof b.agendado_para === "string" && b.agendado_para ? new Date(b.agendado_para) : null;
   const agendado_para = ag && !isNaN(ag.getTime()) ? ag.toISOString() : null;
   const checklist: ChecklistItem[] = (Array.isArray(b.checklist) ? b.checklist : [])
@@ -52,7 +57,7 @@ export function validarOrdem(b: Record<string, unknown>) {
       desconto,
       valor_total,
       equipamento_ids,
-      tecnico_id,
+      tecnicos,
       agendado_para,
       validade_dias: Math.min(Math.max(Number(b.validade_dias) || 7, 1), 90),
       garantia_dias: Math.min(Math.max(Math.round(Number(b.garantia_dias)) || 0, 0), 1825),
@@ -67,16 +72,20 @@ export function validarOrdem(b: Record<string, unknown>) {
 const SELECT = (db: Sql) => db`
   select o.id, o.cliente_id, c.nome as cliente_nome, c.telefone as cliente_telefone, c.endereco as cliente_endereco,
     c.bairro as cliente_bairro, c.cidade as cliente_cidade,
-    o.tipo_servico, o.descricao, o.status, o.agendado_para, o.tecnico_id, p.nome as tecnico_nome, o.equipamento_ids,
+    o.tipo_servico, o.descricao, o.status, o.agendado_para, o.tecnico_id, ${nomesTecnicos(db)} as tecnico_nome, o.equipamento_ids,
     o.itens, o.desconto::float8 as desconto, o.valor_total::float8 as valor_total, o.forma_pagamento, o.validade_dias,
     o.garantia_dias, to_char(o.garantia_ate, 'YYYY-MM-DD') as garantia_ate, o.checklist, o.observacao_cliente,
     o.observacao_tecnico, o.concluido_em, o.lancamento_id, o.pago, o.pago_em, o.token_publico, o.aprovado_em,
     o.aprovado_por_nome, o.recibo_assinado_em, o.recibo_assinado_por, o.avaliacao_pedida_em,
     o.comissao_valor::float8 as comissao_valor, o.custo_material::float8 as custo_material,
-    o.estoque_baixado_em, o.criado_em, o.contrato_id
+    o.estoque_baixado_em, o.criado_em, o.contrato_id,
+    o.confirmacao_enviada_em, o.retomada_em,
+    coalesce((select jsonb_agg(jsonb_build_object('id', t.pessoa_id, 'nome', p.nome, 'parte_pct', t.parte_pct,
+        'comissao_pct', t.comissao_pct, 'valor_parte', t.valor_parte, 'comissao_valor', t.comissao_valor)
+        order by t.posicao, t.pessoa_id)
+      from ordem_tecnicos t join fin_pessoas p on p.id = t.pessoa_id where t.ordem_id = o.id), '[]'::jsonb) as tecnicos
   from ordens o
-  join clientes c on c.id = o.cliente_id
-  left join fin_pessoas p on p.id = o.tecnico_id`;
+  join clientes c on c.id = o.cliente_id`;
 
 export async function listarOrdens(
   db: Sql,
@@ -89,7 +98,7 @@ export async function listarOrdens(
     ${f.de ? db`and o.agendado_para >= ${f.de}` : db``}
     ${f.ate ? db`and o.agendado_para < ${f.ate}` : db``}
     ${f.semData ? db`and o.agendado_para is null` : db``}
-    ${f.tecnico ? db`and o.tecnico_id = ${f.tecnico}` : db``}
+    ${f.tecnico ? db`and ${temTecnico(db, f.tecnico)}` : db``}
     ${f.cliente ? db`and o.cliente_id = ${f.cliente}` : db``}
     order by coalesce(o.agendado_para, o.criado_em) ${f.de ? db`asc` : db`desc`}
     limit 500`;
@@ -111,6 +120,16 @@ export async function carregarOrdem(db: Sql, onde: { id?: number; token?: string
         select id, tipo, marca, btus, local from equipamentos where id = any(${o.equipamento_ids}) order by id`
     : [];
   return { ...o, recibo_assinatura, fotos, equipamentos, materiais };
+}
+
+/** O técnico não recebe comissão, divisão nem custo dos outros. */
+export function semDinheiroInterno<T extends Ordem>(o: T): T {
+  return {
+    ...o,
+    comissao_valor: 0,
+    custo_material: 0,
+    tecnicos: o.tecnicos.map((t) => ({ id: t.id, nome: t.nome, parte_pct: null })),
+  };
 }
 
 export function paraPublica(o: NonNullable<Awaited<ReturnType<typeof carregarOrdem>>>): OrdemPublica {

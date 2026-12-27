@@ -7,6 +7,12 @@
       "timezone": "America/Araguaina",
       "path": "/api/agendado/resumo",
       "requestMethod": "GET"
+    },
+    "leads-parados": {
+      "schedule": "*/30 8-18 * * 1-6",
+      "timezone": "America/Araguaina",
+      "path": "/api/agendado/leads",
+      "requestMethod": "GET"
     }
   }
 }

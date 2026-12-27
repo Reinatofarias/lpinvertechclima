@@ -6,6 +6,8 @@ import { GOOGLE_REVIEWS_URL } from "@/lib/constants";
 import { MARCA } from "@/lib/sistema/marca";
 import type { Pessoa } from "@/lib/sistema/tipos";
 import { Carregando, Chip, Modal, api } from "../financeiro/comum";
+import AjustesPix from "./AjustesPix";
+import AjustesGoogleAds from "./AjustesGoogleAds";
 import InstalarApp from "../InstalarApp";
 import Notificacoes from "../Notificacoes";
 import BotaoExcluir from "../BotaoExcluir";
@@ -201,15 +203,21 @@ function FormUsuario({
     setErro("");
     setSalvando(true);
     try {
+      // "criar na equipe": cadastra a pessoa com o mesmo nome e já liga ao acesso
+      let pessoaId: string | null = pessoa || null;
+      if (pessoa === "nova") {
+        const r = await api<{ id: number }>("/api/fin/cadastros", { method: "POST", body: JSON.stringify({ entidade: "pessoa", nome }) });
+        pessoaId = String(r.id);
+      }
       if (usuario) {
         await api(`/api/sis/usuarios/${usuario.id}`, {
           method: "PATCH",
-          body: JSON.stringify({ nome, papel, pessoa_id: pessoa || null, ativo, ...(senha ? { senha } : {}) }),
+          body: JSON.stringify({ nome, papel, pessoa_id: pessoaId, ativo, ...(senha ? { senha } : {}) }),
         });
       } else {
         await api("/api/sis/usuarios", {
           method: "POST",
-          body: JSON.stringify({ nome, login: login || sugerido, senha, papel, pessoa_id: pessoa || null }),
+          body: JSON.stringify({ nome, login: login || sugerido, senha, papel, pessoa_id: pessoaId }),
         });
       }
       onSalvo();
@@ -286,6 +294,7 @@ function FormUsuario({
           <span className="rotulo">Na equipe, essa pessoa é</span>
           <select className="campo" value={pessoa} onChange={(e) => setPessoa(e.target.value)}>
             <option value="">Não está na lista da equipe</option>
+            <option value="nova">Criar na equipe com este nome</option>
             {tecnicos.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.nome}
@@ -335,7 +344,7 @@ function EquipeComissao({ pessoas, recarregar }: { pessoas: Membro[] | null; rec
   return (
     <Painel
       titulo="Equipe"
-      descricao="Quem lança no sistema e quem faz os serviços. A comissão é calculada sobre cada serviço concluído."
+      descricao="Quem lança no sistema e quem faz os serviços. A comissão de cada um é calculada sobre a parte dele em cada serviço concluído."
       semPadding
     >
       {!pessoas ? (
@@ -433,6 +442,8 @@ function Geral() {
         </div>
       </Painel>
 
+      <AjustesPix />
+      <AjustesGoogleAds />
       <Notificacoes />
 
       <Painel titulo="Aplicativo no celular">

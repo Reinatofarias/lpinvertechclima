@@ -313,4 +313,44 @@ export async function criarEstruturaServicos(db: Sql) {
     update ordens set estoque_baixado_em = coalesce(concluido_em, now())
     where estoque_baixado_em is null and status = 'concluido'
       and exists (select 1 from estoque_mov m where m.ordem_id = ordens.id and m.tipo = 'saida')`;
+
+  // Técnicos do serviço (um ou mais). ordens.tecnico_id continua sendo o primeiro da lista.
+  await db`
+    create table if not exists ordem_tecnicos (
+      ordem_id integer not null references ordens(id) on delete cascade,
+      pessoa_id integer not null references fin_pessoas(id) on delete cascade,
+      posicao smallint not null default 0,
+      parte_pct numeric(5,2),
+      comissao_pct numeric(5,2) not null default 0,
+      valor_parte numeric(14,2) not null default 0,
+      comissao_valor numeric(14,2) not null default 0,
+      primary key (ordem_id, pessoa_id)
+    )`;
+  await db`create index if not exists ordem_tecnicos_pessoa_idx on ordem_tecnicos (pessoa_id)`;
+  // serviços de antes, com um técnico só
+  await db`
+    insert into ordem_tecnicos (ordem_id, pessoa_id, comissao_pct, valor_parte, comissao_valor)
+    select o.id, o.tecnico_id, o.comissao_pct, case when o.status = 'concluido' then o.valor_total else 0 end, o.comissao_valor
+    from ordens o where o.tecnico_id is not null
+      and not exists (select 1 from ordem_tecnicos t where t.ordem_id = o.id)
+    on conflict do nothing`;
+
+  // Contato com o cliente: confirmação da véspera e retomada de orçamento parado
+  await db`alter table ordens add column if not exists confirmacao_enviada_em timestamptz`;
+  await db`alter table ordens add column if not exists retomada_em timestamptz`;
+
+  // CRM: quando o cliente voltou a chamar (recomeça no funil) e quando a equipe foi cobrada pelo lead parado
+  await db`alter table clientes add column if not exists ciclo_em timestamptz`;
+  await db`alter table clientes add column if not exists cobrado_em timestamptz`;
+
+  // De quem é o celular que recebe avisos (0 = login principal; vazio = ainda não identificado)
+  await db`alter table push_inscricoes add column if not exists usuario_id integer`;
+
+  // Senhas erradas, para o bloqueio do login
+  await db`
+    create table if not exists login_tentativas (
+      chave text primary key,
+      falhas integer not null default 0,
+      inicio timestamptz not null default now()
+    )`;
 }

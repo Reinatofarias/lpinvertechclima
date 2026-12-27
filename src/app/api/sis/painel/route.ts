@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
+import { nomesTecnicos, temTecnico } from "@/lib/sistema/tecnicosServidor";
 import { erroBanco, exigirSessaoCom } from "@/lib/sistema/api";
 
 // GET /api/sis/painel → tela inicial: serviços de hoje, fila do que precisa de atenção, mês e leads recentes
@@ -12,9 +13,9 @@ export async function GET() {
     const db = await banco();
     const hoje = await db`
       select o.id, o.tipo_servico, o.status, o.agendado_para, o.valor_total::float8 as valor_total,
-        c.id as cliente_id, c.nome as cliente, c.bairro, c.telefone, p.nome as tecnico
-      from ordens o join clientes c on c.id = o.cliente_id left join fin_pessoas p on p.id = o.tecnico_id
-      where o.status <> 'cancelado' ${minhaPessoa ? db`and (o.tecnico_id = ${minhaPessoa} or o.tecnico_id is null)` : db``}
+        c.id as cliente_id, c.nome as cliente, c.bairro, c.telefone, ${nomesTecnicos(db)} as tecnico
+      from ordens o join clientes c on c.id = o.cliente_id
+      where o.status <> 'cancelado' ${minhaPessoa ? db`and (${temTecnico(db, minhaPessoa)} or o.tecnico_id is null)` : db``}
         and (o.agendado_para at time zone 'America/Araguaina')::date = (now() at time zone 'America/Araguaina')::date
       order by o.agendado_para`;
 
@@ -25,6 +26,12 @@ export async function GET() {
         aprovados_sem_data: number;
         orcamentos_parados: number;
         leads_novos: number;
+        sem_contato: number;
+        retornos: number;
+        confirmar: number;
+        visitas: number;
+        visitas_atrasadas: number;
+        contratos_fim: number;
         pagar_qtd: number;
         pagar_total: number;
         receber_qtd: number;
@@ -49,8 +56,17 @@ export async function GET() {
         (select count(*)::int from lemb, d where not avisado and prox >= d.hoje) as lembrar_semana,
         (select count(*)::int from ordens where status = 'aprovado' and agendado_para is null) as aprovados_sem_data,
         (select count(*)::int from ordens where status = 'orcamento' and criado_em < now() - interval '3 days'
-          and criado_em > now() - interval '45 days') as orcamentos_parados,
-        (select count(*)::int from clientes where status = 'lead' and criado_em > now() - interval '30 days'
+          and criado_em > now() - interval '45 days'
+          and (retomada_em is null or retomada_em < now() - interval '5 days')) as orcamentos_parados,
+        (select count(*)::int from clientes where etapa = 'novo') as sem_contato,
+        (select count(*)::int from clientes, d where etapa in ('contato','qualificado','orcamento') and proximo_contato <= d.hoje) as retornos,
+        (select count(*)::int from ordens o, d where o.status = 'agendado' and o.confirmacao_enviada_em is null
+          ${minhaPessoa ? db`and (${temTecnico(db, minhaPessoa)} or o.tecnico_id is null)` : db``}
+          and (o.agendado_para at time zone 'America/Araguaina')::date = d.hoje + 1) as confirmar,
+        (select count(*)::int from contratos, d where ativo and proxima_visita <= d.hoje + 7 and (fim is null or fim >= d.hoje)) as visitas,
+        (select count(*)::int from contratos, d where ativo and proxima_visita < d.hoje and (fim is null or fim >= d.hoje)) as visitas_atrasadas,
+        (select count(*)::int from contratos, d where ativo and fim between d.hoje and d.hoje + 30) as contratos_fim,
+        (select count(*)::int from clientes where status = 'lead' and etapa is distinct from 'novo' and criado_em > now() - interval '30 days'
           and not exists (select 1 from ordens o where o.cliente_id = clientes.id)) as leads_novos,
         (select count(*)::int from fin_lancamentos, d where tipo = 'despesa' and status = 'pendente' and coalesce(vencimento, data) <= d.hoje) as pagar_qtd,
         (select coalesce(sum(valor), 0)::float8 from fin_lancamentos, d where tipo = 'despesa' and status = 'pendente' and coalesce(vencimento, data) <= d.hoje) as pagar_total,
@@ -74,12 +90,37 @@ export async function GET() {
       select coalesce(sum(case when m.tipo = 'resgatar' then -m.valor else m.valor end), 0)::float8 as total
       from fin_caixinha_mov m join fin_caixinhas c on c.id = m.caixinha_id where not c.arquivada`;
     const leads = await db`
-      select id, nome, telefone, origem, criado_em from clientes
-      where status = 'lead' order by criado_em desc limit 5`;
+      select id, nome, telefone, origem, coalesce(ciclo_em, criado_em) as criado_em from clientes
+      where etapa in ('novo','contato','qualificado','orcamento') or (etapa is null and status = 'lead')
+      order by coalesce(ciclo_em, criado_em) desc limit 5`;
 
     const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     const s = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
     const fila = [
+      f.sem_contato && {
+        id: "semcontato",
+        tom: "negativo",
+        titulo: `${f.sem_contato} ${s(f.sem_contato, "lead sem contato", "leads sem contato")}`,
+        detalhe: "Chegou e ninguém falou ainda. Quanto antes, mais chance de fechar",
+        href: "/sistema/crm",
+        acao: "Atender",
+      },
+      f.retornos && {
+        id: "retornos",
+        tom: "negativo",
+        titulo: `${f.retornos} ${s(f.retornos, "lead para retornar", "leads para retornar")} hoje`,
+        detalhe: "O dia combinado chegou, ou o cliente chamou de novo",
+        href: "/sistema/crm",
+        acao: "Retornar",
+      },
+      f.confirmar && {
+        id: "confirmar",
+        tom: "alerta",
+        titulo: `${f.confirmar} ${s(f.confirmar, "serviço", "serviços")} de amanhã para confirmar`,
+        detalhe: "A mensagem para o cliente já está pronta",
+        href: "/sistema/agenda?aba=amanha",
+        acao: "Confirmar",
+      },
       f.lembrar_atrasados && {
         id: "lembrar",
         tom: "negativo",
@@ -104,6 +145,22 @@ export async function GET() {
         href: "/sistema/financeiro?aba=lancamentos",
         acao: "Ver contas",
       },
+      f.visitas && {
+        id: "visitas",
+        tom: f.visitas_atrasadas ? "negativo" : "alerta",
+        titulo: `${f.visitas} ${s(f.visitas, "visita", "visitas")} de PMOC para marcar`,
+        detalhe: f.visitas_atrasadas ? `${f.visitas_atrasadas} já ${s(f.visitas_atrasadas, "passou", "passaram")} da data` : "Vencem nos próximos 7 dias",
+        href: "/sistema/contratos",
+        acao: "Marcar",
+      },
+      f.contratos_fim && {
+        id: "contratosfim",
+        tom: "alerta",
+        titulo: `${f.contratos_fim} ${s(f.contratos_fim, "contrato acaba", "contratos acabam")} em até 30 dias`,
+        detalhe: "Vale conversar sobre a renovação",
+        href: "/sistema/contratos",
+        acao: "Renovar",
+      },
       f.aprovados_sem_data && {
         id: "agendar",
         tom: "alerta",
@@ -116,8 +173,8 @@ export async function GET() {
         id: "leads",
         tom: "alerta",
         titulo: `${f.leads_novos} ${s(f.leads_novos, "lead esperando", "leads esperando")} orçamento`,
-        detalhe: "Contatos do site sem orçamento feito",
-        href: "/sistema/clientes?status=lead",
+        detalhe: "Já conversaram, falta mandar o orçamento",
+        href: "/sistema/crm",
         acao: "Atender",
       },
       f.receber_qtd && {
@@ -140,9 +197,9 @@ export async function GET() {
         id: "orcamentos",
         tom: "info",
         titulo: `${f.orcamentos_parados} ${s(f.orcamentos_parados, "orçamento sem resposta", "orçamentos sem resposta")}`,
-        detalhe: "Enviados há mais de 3 dias. Vale chamar o cliente",
-        href: "/sistema/agenda?aba=abertos",
-        acao: "Ver",
+        detalhe: "Feitos há mais de 3 dias. A mensagem para retomar já está pronta",
+        href: "/sistema/agenda?aba=orcamentos",
+        acao: "Retomar",
       },
       f.sem_assinatura && {
         id: "assinatura",
@@ -162,7 +219,7 @@ export async function GET() {
       },
     ].filter((x): x is Exclude<typeof x, 0 | false> => Boolean(x))
       // técnico não vê pendências de dinheiro
-      .filter((x) => !tecnico || !["pagar", "receber"].includes(x.id));
+      .filter((x) => !tecnico || !["pagar", "receber", "visitas", "contratosfim"].includes(x.id));
 
     if (tecnico) return NextResponse.json({ hoje, fila, mes: null, caixinhas: null, leads });
     return NextResponse.json({ hoje, fila, mes, caixinhas: cx.total, leads });

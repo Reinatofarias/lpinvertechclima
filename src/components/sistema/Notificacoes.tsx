@@ -43,6 +43,10 @@ async function verificar(): Promise<{ estado: Estado; endpoint?: string }> {
   if (Notification.permission === "denied") return { estado: "bloqueado" };
   const reg = await registro();
   const sub = await reg.pushManager.getSubscription();
+  // confirma de quem é este celular (decide quais avisos ele recebe)
+  if (sub) {
+    api("/api/sis/push", { method: "POST", body: JSON.stringify({ subscription: sub.toJSON(), aparelho: nomeAparelho() }) }).catch(() => {});
+  }
   return sub ? { estado: "ligado", endpoint: sub.endpoint } : { estado: "desligado" };
 }
 
@@ -167,8 +171,9 @@ export default function Notificacoes({ variante = "cartao" }: { variante?: "cart
         <Bell className="h-4 w-4 text-slate-400" /> Notificações neste celular
       </h2>
       <ul className="list-disc space-y-0.5 pl-5 text-sm text-slate-600">
-        <li>Todo dia às 7h: serviços do dia, clientes para lembrar de higienização, contas vencendo</li>
-        <li>Na hora: lead novo do site, orçamento aprovado pelo cliente e recibo assinado</li>
+        <li>Todo dia às 7h: serviços do dia, retornos de leads, clientes para lembrar de higienização. Contas a pagar e a receber só para administradores</li>
+        <li>Na hora: lead novo do site, lead há mais de 1 hora sem contato, orçamento aprovado e recibo assinado</li>
+        <li>Para o técnico: serviço novo na agenda dele ou horário que mudou</li>
       </ul>
 
       {estado === "carregando" && <p className="text-sm text-slate-500">Verificando…</p>}

@@ -1,5 +1,7 @@
 // Orçamentos e ordens de serviço: tipos, regras e textos (seguro no navegador).
 import { MARCA } from "./marca";
+import type { PixPublico } from "./pix";
+import { fraseTecnicos, type TecnicoOrdem } from "./tecnicos";
 import type { MaterialPublico, MaterialVisto } from "./materiais";
 
 export const EMPRESA = {
@@ -120,6 +122,7 @@ export interface Ordem {
   agendado_para: string | null;
   tecnico_id: number | null;
   tecnico_nome: string | null;
+  tecnicos: TecnicoOrdem[];
   equipamento_ids: number[];
   itens: ItemOrdem[];
   desconto: number;
@@ -146,6 +149,8 @@ export interface Ordem {
   custo_material: number;
   estoque_baixado_em: string | null;
   criado_em: string;
+  confirmacao_enviada_em: string | null;
+  retomada_em: string | null;
   /** Materiais da instalação/serviço, com saldo e custo (só no detalhe). */
   materiais?: MaterialVisto[];
   fotos?: Array<{ id: number; etapa: string }>;
@@ -184,6 +189,8 @@ export interface OrdemPublica {
   /** Materiais que serão/foram usados: só nome e quantidade, sem preço. */
   materiais: MaterialPublico[];
   fotos: Array<{ id: number; etapa: string }>;
+  /** Pix para pagar, quando há valor em aberto e a chave está cadastrada. */
+  pix?: PixPublico | null;
 }
 
 export function linkPublico(origem: string, token: string) {
@@ -194,6 +201,34 @@ export function mensagemOrcamento(o: { cliente_nome: string; tipo_servico: strin
   const nome = o.cliente_nome.split(" ")[0];
   const valor = o.valor_total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   return `Olá, ${nome}! Aqui é da ${EMPRESA.nome} ❄️\n\nSegue o seu orçamento de *${o.tipo_servico}*: ${valor}.\nPara ver os detalhes e aprovar, é só abrir o link:\n${link}\n\nQualquer dúvida, estamos à disposição!`;
+}
+
+/** O orçamento já passou da validade? */
+export const orcamentoVencido = (o: { criado_em: string; validade_dias: number }) =>
+  Date.now() > new Date(o.criado_em).getTime() + o.validade_dias * 864e5;
+
+/** Retomar a conversa de um orçamento sem resposta. */
+export function mensagemRetomada(o: { cliente_nome: string; tipo_servico: string; criado_em: string; validade_dias: number }, link: string) {
+  const nome = o.cliente_nome.split(" ")[0];
+  const fim = orcamentoVencido(o)
+    ? "O prazo dele já passou, mas se ainda tiver interesse eu confiro o valor e atualizo para você."
+    : "Ficou alguma dúvida ou quer ajustar alguma coisa? Se estiver tudo certo, dá para aprovar pelo próprio link e já escolher o melhor dia.";
+  return `Olá, ${nome}! Aqui é da ${EMPRESA.nome} ❄️\n\nPassando para saber se você conseguiu ver o orçamento de *${o.tipo_servico}*:\n${link}\n\n${fim}`;
+}
+
+/** Confirmação da véspera. */
+export function mensagemConfirmacao(o: { cliente_nome: string; tipo_servico: string; agendado_para: string | null; tecnicos: TecnicoOrdem[] }) {
+  const quando = o.agendado_para
+    ? new Date(o.agendado_para).toLocaleString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+    : "";
+  const com = o.tecnicos.length ? ` com ${fraseTecnicos(o.tecnicos.map((t) => t.nome))}` : "";
+  return `Olá, ${o.cliente_nome.split(" ")[0]}! Aqui é da ${EMPRESA.nome} ❄️\n\nConfirmando o seu serviço de *${o.tipo_servico}*: ${quando}${com}.\n\nPode confirmar se está tudo certo para esse horário?`;
+}
+
+/** Cobrança de serviço concluído, com o link onde está o Pix. */
+export function mensagemCobranca(o: { cliente_nome: string; tipo_servico: string; valor_total: number }, link: string) {
+  const valor = o.valor_total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return `Olá, ${o.cliente_nome.split(" ")[0]}! Aqui é da ${EMPRESA.nome} ❄️\n\nO serviço de *${o.tipo_servico}* foi concluído. Valor: *${valor}*.\nPara ver os detalhes e pagar, é só abrir o link:\n${link}\n\nDepois de pagar, pode mandar o comprovante por aqui. Obrigado!`;
 }
 
 export function mensagemRecibo(o: { cliente_nome: string; tipo_servico: string; garantia_ate: string | null }, link: string) {

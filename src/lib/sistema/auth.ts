@@ -119,6 +119,7 @@ const SO_ADMIN = [
   "/api/sis/resultados",
   "/api/sis/equipe",
   "/api/sis/usuarios",
+  "/api/sis/google-ads",
 ];
 /** Exceções que o técnico precisa ler (lista de técnicos, mensagens configuradas). */
 const TECNICO_LE = ["/api/fin/cadastros", "/api/sis/config"];

@@ -5,10 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import BotaoExcluir from "../BotaoExcluir";
-import { CalendarPlus, FileSignature, Loader2, Pencil, Plus, Receipt, Search, X } from "lucide-react";
+import { CalendarPlus, FileDown, FileSignature, Loader2, Pencil, Plus, Receipt, Search, X } from "lucide-react";
 import type { Cliente } from "@/lib/sistema/clientes";
 import { dataBR, dinheiro, hojeISO, mascaraDeNumero, mascaraValor, rotuloMesLongo, valorDaMascara } from "@/lib/sistema/formato";
 import { Carregando, Chip, ErroApi, Modal, SemBanco, api, lerQuemLancou, salvarQuemLancou } from "../financeiro/comum";
+import { gerarPdfPmoc, type DadosPmoc } from "@/lib/sistema/pmocPdf";
 import { usePessoas } from "../usePessoas";
 
 interface Contrato {
@@ -32,6 +33,12 @@ interface Contrato {
   ultima_visita: string | null;
 }
 
+const maisDias = (iso: string, n: number) => {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return d.toLocaleDateString("sv-SE");
+};
+
 const PERIODOS: Record<number, string> = { 1: "Mensal", 2: "Bimestral", 3: "Trimestral", 6: "Semestral", 12: "Anual" };
 
 export default function Contratos() {
@@ -45,6 +52,7 @@ export default function Contratos() {
   const [gerando, setGerando] = useState(false);
   const [quem, setQuem] = useState(() => lerQuemLancou());
   const [aviso, setAviso] = useState("");
+  const [relatorio, setRelatorio] = useState<Contrato | null>(null);
   const [visitando, setVisitando] = useState<number | null>(null);
   const recarregar = useCallback(() => setRodada((r) => r + 1), []);
 
@@ -104,6 +112,9 @@ export default function Contratos() {
             <b>{faltaCobrar.length}</b> mensalidade{faltaCobrar.length > 1 ? "s" : ""} de {rotuloMesLongo(mes)} ainda não lançada
             {faltaCobrar.length > 1 ? "s" : ""} ({dinheiro(faltaCobrar.reduce((a, k) => a + k.valor_mensal, 0))}).
           </p>
+          <p className="text-xs text-slate-500">
+            {mes >= "2027-01" ? "O sistema lança sozinho todo dia às 7h. Se preferir, lance agora." : "A partir de janeiro de 2027 o sistema lança sozinho. As deste mês, lance por aqui."}
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             {pessoas.filter((p) => p.ativo).map((p) => (
               <Chip key={p.id} ativo={quem === String(p.id)} onClick={() => setQuem(String(p.id))}>
@@ -151,6 +162,9 @@ export default function Contratos() {
                   <span className={visitaVencida ? "font-semibold text-negativo" : "text-slate-600"}>
                     Próxima visita: {k.proxima_visita ? dataBR(k.proxima_visita) : "—"}
                   </span>
+                  {k.ativo && k.fim && k.fim <= maisDias(hoje, 30) && (
+                    <span className="font-semibold text-negativo">{k.fim < hoje ? "Contrato acabou em" : "Contrato acaba em"} {dataBR(k.fim)}</span>
+                  )}
                   {k.ultima_visita && <span className="text-slate-500">Última: {new Date(k.ultima_visita).toLocaleDateString("pt-BR")}</span>}
                   <span
                     className={
@@ -161,9 +175,12 @@ export default function Contratos() {
                   </span>
                 </div>
                 {k.ativo && (
-                  <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
+                  <div className="mt-3 grid grid-cols-[1fr_auto_auto] gap-2">
                     <button onClick={() => gerarVisita(k)} disabled={visitando === k.id} className="btn-primario justify-center">
                       {visitando === k.id ? <Loader2 size={15} className="animate-spin" /> : <CalendarPlus size={15} />} Gerar visita
+                    </button>
+                    <button onClick={() => setRelatorio(k)} className="btn-secundario px-3" title="Relatório de manutenção em PDF">
+                      <FileDown size={15} /> Relatório
                     </button>
                     <button onClick={() => setForm(k)} className="btn-secundario px-3" aria-label="Editar">
                       <Pencil size={15} />
@@ -181,8 +198,54 @@ export default function Contratos() {
         </ul>
       )}
 
+      {relatorio && <ModalRelatorio contrato={relatorio} onFechar={() => setRelatorio(null)} />}
       {form && <FormContrato contrato={form === "novo" ? null : form} onFechar={() => setForm(null)} onSalvo={() => { setForm(null); recarregar(); }} />}
     </div>
+  );
+}
+
+function ModalRelatorio({ contrato, onFechar }: { contrato: Contrato; onFechar: () => void }) {
+  const [de, setDe] = useState(() => maisDias(hojeISO(), -365));
+  const [ate, setAte] = useState(hojeISO);
+  const [erro, setErro] = useState("");
+  const [gerando, setGerando] = useState(false);
+
+  async function gerar() {
+    setErro("");
+    setGerando(true);
+    try {
+      const d = await api<DadosPmoc>(`/api/sis/contratos/${contrato.id}/relatorio?de=${de}&ate=${ate}`);
+      await gerarPdfPmoc(d, de, ate);
+      onFechar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : "Não foi possível gerar.");
+      setGerando(false);
+    }
+  }
+
+  return (
+    <Modal titulo="Relatório de manutenção" onFechar={onFechar} largura="max-w-md">
+      <div className="space-y-4">
+        <p className="text-sm text-slate-600">
+          {contrato.cliente_nome}: aparelhos, visitas concluídas no período, o que foi feito, observações do técnico e espaço para assinaturas.
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <label>
+            <span className="rotulo">De</span>
+            <input type="date" className="campo" value={de} onChange={(e) => setDe(e.target.value)} />
+          </label>
+          <label>
+            <span className="rotulo">Até</span>
+            <input type="date" className="campo" value={ate} onChange={(e) => setAte(e.target.value)} />
+          </label>
+        </div>
+        {!contrato.responsavel_tecnico && <p className="text-xs text-alerta">Este contrato está sem responsável técnico. Preencha em Editar para sair no relatório.</p>}
+        {erro && <p className="text-sm text-negativo">{erro}</p>}
+        <button onClick={gerar} disabled={gerando} className="btn-primario min-h-12 w-full">
+          {gerando ? <Loader2 size={16} className="animate-spin" /> : <FileDown size={16} />} Baixar PDF
+        </button>
+      </div>
+    </Modal>
   );
 }
 

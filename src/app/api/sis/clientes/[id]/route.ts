@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { excluirCliente } from "@/lib/sistema/exclusoes";
 import { banco } from "@/lib/sistema/db";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
+import { nomesTecnicos } from "@/lib/sistema/tecnicosServidor";
 import { validarCliente } from "../validar";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -31,8 +32,8 @@ export async function GET(_r: Request, ctx: Ctx) {
       from equipamentos where cliente_id = ${id} order by ativo desc, id`;
     const ordens = await db`
       select o.id, o.tipo_servico, o.status, o.valor_total::float8 as valor_total, o.agendado_para, o.concluido_em,
-        to_char(o.garantia_ate, 'YYYY-MM-DD') as garantia_ate, o.recibo_assinado_em, p.nome as tecnico_nome
-      from ordens o left join fin_pessoas p on p.id = o.tecnico_id
+        to_char(o.garantia_ate, 'YYYY-MM-DD') as garantia_ate, o.recibo_assinado_em, ${nomesTecnicos(db)} as tecnico_nome
+      from ordens o
       where o.cliente_id = ${id} order by o.criado_em desc limit 200`;
     const contratos = await db`
       select id, nome, valor_mensal::float8 as valor_mensal, ativo from contratos where cliente_id = ${id} order by id`;

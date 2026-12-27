@@ -23,12 +23,27 @@ export function pushConfigurado() {
   return (configurado = true);
 }
 
-/** Envia para todos os celulares inscritos (ou só para um endpoint). Remove inscrições vencidas. */
-export async function enviarAviso(db: Sql, aviso: Aviso, soEndpoint?: string): Promise<number> {
+/** Para quem vai o aviso. Sem nada = todos os celulares inscritos. */
+export interface Destino {
+  endpoint?: string;
+  /** admin = administradores e login principal; tecnico = perfil técnico; desconhecido = celular ainda sem dono identificado. */
+  perfil?: "admin" | "tecnico" | "desconhecido";
+  /** Pessoas da equipe (fin_pessoas). */
+  pessoas?: number[];
+}
+
+/** Envia para os celulares do destino. Acesso desativado não recebe. Remove inscrições vencidas. */
+export async function enviarAviso(db: Sql, aviso: Aviso, para: Destino = {}): Promise<number> {
   if (!pushConfigurado()) return 0;
   const inscricoes = await db<{ id: number; endpoint: string; p256dh: string; auth: string }[]>`
-    select id, endpoint, p256dh, auth from push_inscricoes
-    ${soEndpoint ? db`where endpoint = ${soEndpoint}` : db``}`;
+    select s.id, s.endpoint, s.p256dh, s.auth
+    from push_inscricoes s left join usuarios u on u.id = s.usuario_id
+    where (s.usuario_id is null or s.usuario_id = 0 or u.ativo)
+    ${para.endpoint ? db`and s.endpoint = ${para.endpoint}` : db``}
+    ${para.pessoas ? db`and u.pessoa_id = any(${para.pessoas})` : db``}
+    ${para.perfil === "admin" ? db`and (s.usuario_id = 0 or u.papel = 'admin')` : db``}
+    ${para.perfil === "tecnico" ? db`and u.papel = 'tecnico'` : db``}
+    ${para.perfil === "desconhecido" ? db`and s.usuario_id is null` : db``}`;
   const corpo = JSON.stringify({ titulo: aviso.titulo, corpo: aviso.corpo, url: aviso.url ?? "/sistema", tag: aviso.tag });
   let ok = 0;
   await Promise.all(

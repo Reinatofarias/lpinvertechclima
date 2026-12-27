@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
-import { erroBanco, exigirSessao } from "@/lib/sistema/api";
+import { erroBanco, exigirSessao, exigirSessaoCom } from "@/lib/sistema/api";
 import { pushConfigurado } from "@/lib/sistema/push";
 
 // GET /api/sis/push → chave pública para o celular se inscrever
@@ -10,10 +10,11 @@ export async function GET() {
   return NextResponse.json({ configurado: pushConfigurado(), publicKey: process.env.VAPID_PUBLIC_KEY ?? null });
 }
 
-// POST /api/sis/push { subscription: {endpoint, keys:{p256dh, auth}}, pessoa_id, aparelho }
+// POST /api/sis/push { subscription: {endpoint, keys:{p256dh, auth}}, aparelho }
+// O dono do celular é quem está logado: é isso que decide quais avisos ele recebe.
 export async function POST(request: Request) {
-  const negado = await exigirSessao();
-  if (negado) return negado;
+  const r = await exigirSessaoCom();
+  if ("negado" in r) return r.negado;
   let b: Record<string, unknown> = {};
   try {
     b = await request.json();
@@ -22,15 +23,15 @@ export async function POST(request: Request) {
   if (!sub.endpoint?.startsWith("https://") || !sub.keys?.p256dh || !sub.keys?.auth) {
     return NextResponse.json({ erro: "Inscrição inválida." }, { status: 400 });
   }
-  const pessoa = Number(b.pessoa_id) || null;
+  const pessoa = r.sessao.pessoaId;
   const aparelho = typeof b.aparelho === "string" ? b.aparelho.slice(0, 120) : null;
   try {
     const db = await banco();
     await db`
-      insert into push_inscricoes (endpoint, p256dh, auth, pessoa_id, aparelho)
-      values (${sub.endpoint.slice(0, 1000)}, ${sub.keys.p256dh.slice(0, 200)}, ${sub.keys.auth.slice(0, 100)}, ${pessoa}, ${aparelho})
+      insert into push_inscricoes (endpoint, p256dh, auth, pessoa_id, usuario_id, aparelho)
+      values (${sub.endpoint.slice(0, 1000)}, ${sub.keys.p256dh.slice(0, 200)}, ${sub.keys.auth.slice(0, 100)}, ${pessoa}, ${r.sessao.id}, ${aparelho})
       on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth,
-        pessoa_id = coalesce(excluded.pessoa_id, push_inscricoes.pessoa_id), aparelho = excluded.aparelho`;
+        pessoa_id = excluded.pessoa_id, usuario_id = excluded.usuario_id, aparelho = excluded.aparelho`;
     return NextResponse.json({ ok: true });
   } catch (e) {
     return erroBanco(e);

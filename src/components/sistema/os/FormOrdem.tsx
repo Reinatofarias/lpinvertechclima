@@ -8,6 +8,7 @@ import { nomeEquipamento, type Cliente, type Equipamento } from "@/lib/sistema/c
 import { dinheiro, mascaraDeNumero, mascaraValor, valorDaMascara } from "@/lib/sistema/formato";
 import { TIPOS_SERVICO, tipoServico, type ChecklistItem, type Ordem } from "@/lib/sistema/ordens";
 import { Carregando, Chip, api, lerQuemLancou } from "../financeiro/comum";
+import { AvisoConflito, SeletorTecnicos } from "./Tecnicos";
 import { usePessoas } from "../usePessoas";
 import FormCliente from "../clientes/FormCliente";
 import FormEquipamento from "../clientes/FormEquipamento";
@@ -64,7 +65,7 @@ export default function FormOrdem({
   const [validade, setValidade] = useState("7");
   const [data, setData] = useState("");
   const [hora, setHora] = useState("");
-  const [tecnico, setTecnico] = useState<string>("");
+  const [tecnicos, setTecnicos] = useState<number[]>([]);
   const [aprovado, setAprovado] = useState(false);
   const [checklist, setChecklist] = useState<ChecklistItem[]>([]);
   const [salvando, setSalvando] = useState(false);
@@ -95,7 +96,7 @@ export default function FormOrdem({
       const dh = separarDataHora(o.agendado_para);
       setData(dh.data);
       setHora(dh.hora);
-      setTecnico(o.tecnico_id ? String(o.tecnico_id) : "");
+      setTecnicos(o.tecnicos.map((t) => t.id));
       setChecklist(o.checklist ?? []);
       setMateriais((o.materiais ?? []).map((m) => ({ item_id: m.estoque_item_id, qtd: qtdCampo(m.qtd) })));
       if (o.estoque_baixado_em) {
@@ -189,7 +190,7 @@ export default function FormOrdem({
       desconto: valorDaMascara(desconto),
       materiais: materiaisVistos.map((l) => ({ estoque_item_id: l.item_id, qtd: lerQtd(l.qtd) })).filter((m) => m.qtd > 0),
       equipamento_ids: equipIds,
-      tecnico_id: tecnico ? Number(tecnico) : null,
+      tecnico_ids: tecnicos,
       agendado_para: agendado,
       validade_dias: Number(validade),
       garantia_dias: Number(garantia),
@@ -478,18 +479,8 @@ export default function FormOrdem({
             <input type="time" className="campo" value={hora} onChange={(e) => setHora(e.target.value)} step={900} />
           </label>
         </div>
-        <div>
-          <span className="rotulo">Técnico</span>
-          <div className="flex flex-wrap gap-2">
-            {pessoas
-              .filter((p) => p.ativo && p.tecnico !== false)
-              .map((p) => (
-                <Chip key={p.id} ativo={tecnico === String(p.id)} onClick={() => setTecnico(tecnico === String(p.id) ? "" : String(p.id))}>
-                  {p.nome}
-                </Chip>
-              ))}
-          </div>
-        </div>
+        <SeletorTecnicos pessoas={pessoas} valor={tecnicos} onChange={setTecnicos} />
+        <AvisoConflito data={data} hora={hora} tecnicos={tecnicos} ignorar={ordemId} />
       </section>
 
       {!ordemId && (

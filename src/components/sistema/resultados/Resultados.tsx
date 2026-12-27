@@ -2,18 +2,22 @@
 
 import { Cabecalho } from "../ui";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ATALHOS, dataBR, dinheiro, periodoAtalho, type Atalho } from "@/lib/sistema/formato";
 import { Carregando, ErroApi, Kpi, SemBanco, Vazio, api } from "../financeiro/comum";
 
 interface Dados {
-  resumo: { servicos: number; faturado: number; orcamentos: number; aprovados: number; assinados: number; a_receber: number };
-  porTipo: Array<{ nome: string; qtd: number; total: number }>;
-  porTecnico: Array<{ nome: string; qtd: number; total: number; comissao: number; pct: number }>;
+  resumo: { servicos: number; faturado: number; orcamentos: number; aprovados: number; assinados: number; a_receber: number; material: number; comissao: number };
+  porTipo: Array<{ nome: string; qtd: number; total: number; material: number; comissao: number }>;
+  servicos: Array<{ id: number; tipo: string; cliente: string; concluido_em: string; valor: number; material: number; comissao: number; tecnicos: string | null }>;
+  porTecnico: Array<{ nome: string; qtd: number; total: number; comissao: number; em_equipe: number }>;
   porOrigem: Array<{ origem: string; campanha: string | null; leads: number; fecharam: number; faturado: number }>;
   termos: Array<{ termo: string; leads: number; fecharam: number }>;
 }
 
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "—");
+
+const lucro = (valor: number, c: { material: number; comissao: number }) => valor - c.material - c.comissao;
 
 export default function Resultados() {
   const [atalho, setAtalho] = useState<Atalho | "custom">("mes");
@@ -85,6 +89,50 @@ export default function Resultados() {
             <Kpi titulo="Recibos assinados" valor={pct(d.resumo.assinados, d.resumo.servicos)} detalhe={d.resumo.a_receber ? `${dinheiro(d.resumo.a_receber)} a receber (total)` : undefined} />
           </div>
 
+          <div className="cartao p-4 sm:p-5">
+            <h2 className="text-[15px] font-semibold">Lucro dos serviços</h2>
+            <p className="text-xs text-slate-500">
+              Faturado menos o material que saiu do estoque e a comissão. Não entram aqui aluguel, combustível e outras despesas, nem as mensalidades de contrato.
+            </p>
+            <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {[
+                ["Faturado", d.resumo.faturado, "text-tinta"],
+                ["Material", -d.resumo.material, "text-slate-600"],
+                ["Comissão", -d.resumo.comissao, "text-slate-600"],
+                ["Lucro", lucro(d.resumo.faturado, d.resumo), lucro(d.resumo.faturado, d.resumo) < 0 ? "text-negativo" : "text-positivo"],
+              ].map(([n, v, cor]) => (
+                <div key={n}>
+                  <dt className="text-xs text-slate-500">{n}</dt>
+                  <dd className={`valor text-lg font-semibold ${cor}`}>{dinheiro(Number(v) || 0)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <Tabela
+            titulo="Por técnico"
+            explicacao="Serviço feito em equipe entra na conta de cada um, e o valor é dividido entre eles. Para trocar os técnicos ou a divisão, abra o serviço na lista abaixo."
+            cab={["Técnico", "Serviços", "Em equipe", "Valor dele", "Comissão"]}
+            linhas={d.porTecnico.map((t) => [t.nome, String(t.qtd), String(t.em_equipe), dinheiro(t.total), dinheiro(t.comissao)])}
+          />
+
+          <Tabela
+            titulo="Serviço por serviço"
+            explicacao={d.servicos.length === 200 ? "Os 200 mais recentes do período." : undefined}
+            cab={["Serviço", "Data", "Técnicos", "Valor", "Material", "Comissão", "Lucro"]}
+            linhas={d.servicos.map((s) => [
+              <Link key="l" href={`/sistema/os/${s.id}`} className="link">
+                {s.tipo} · {s.cliente}
+              </Link>,
+              new Date(s.concluido_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+              s.tecnicos ?? "—",
+              dinheiro(s.valor),
+              dinheiro(s.material),
+              dinheiro(s.comissao),
+              dinheiro(lucro(s.valor, s)),
+            ])}
+          />
+
           <Tabela
             titulo="De onde vêm os clientes (leads do período)"
             explicacao="Quantos chegaram por cada origem/campanha, quantos já fecharam serviço e quanto já faturaram."
@@ -106,17 +154,11 @@ export default function Resultados() {
             />
           )}
 
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div>
             <Tabela
               titulo="Serviços por tipo"
-              cab={["Serviço", "Qtd", "Total", "Médio"]}
-              linhas={d.porTipo.map((t) => [t.nome, String(t.qtd), dinheiro(t.total), dinheiro(t.total / t.qtd)])}
-            />
-            <Tabela
-              titulo="Por técnico"
-              explicacao="Comissão pelo % cadastrado em Equipe no momento da conclusão."
-              cab={["Técnico", "Serviços", "Total", "Comissão"]}
-              linhas={d.porTecnico.map((t) => [t.nome, String(t.qtd), dinheiro(t.total), dinheiro(t.comissao)])}
+              cab={["Serviço", "Qtd", "Total", "Médio", "Lucro"]}
+              linhas={d.porTipo.map((t) => [t.nome, String(t.qtd), dinheiro(t.total), dinheiro(t.total / t.qtd), dinheiro(lucro(t.total, t))])}
             />
           </div>
         </>
@@ -125,7 +167,7 @@ export default function Resultados() {
   );
 }
 
-function Tabela({ titulo, explicacao, cab, linhas }: { titulo: string; explicacao?: string; cab: string[]; linhas: string[][] }) {
+function Tabela({ titulo, explicacao, cab, linhas }: { titulo: string; explicacao?: string; cab: string[]; linhas: React.ReactNode[][] }) {
   return (
     <div className="cartao p-4 sm:p-5">
       <h2 className="text-[15px] font-semibold">{titulo}</h2>

@@ -31,8 +31,9 @@ export async function POST(request: Request) {
   try {
     const db = await banco();
     if (b.entidade === "pessoa") {
-      await db`insert into fin_pessoas (nome) values (${nome})
-               on conflict (nome) do update set ativo = true`;
+      const [p] = await db<{ id: number }[]>`insert into fin_pessoas (nome) values (${nome})
+               on conflict (nome) do update set ativo = true returning id`;
+      return NextResponse.json({ ok: true, id: p.id });
     } else if (b.entidade === "categoria") {
       const tipo = b.tipo === "receita" ? "receita" : "despesa";
       await db`insert into fin_categorias (nome, tipo) values (${nome}, ${tipo})

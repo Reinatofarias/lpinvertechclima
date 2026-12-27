@@ -3,6 +3,7 @@ import { banco } from "@/lib/sistema/db";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 import { tipoServico } from "@/lib/sistema/ordens";
 import { novoToken } from "@/lib/sistema/ordensServidor";
+import { lerTecnicos, salvarTecnicos } from "@/lib/sistema/tecnicosServidor";
 import { materiaisDoKitPadrao, sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -21,7 +22,7 @@ export async function POST(request: Request, ctx: Ctx) {
   } catch {}
   const d = typeof b.agendado_para === "string" ? new Date(b.agendado_para) : null;
   const agendado = d && !isNaN(d.getTime()) ? d.toISOString() : null;
-  const tecnico = Number(b.tecnico_id) || null;
+  const tecnicos = lerTecnicos(b);
   try {
     const db = await banco();
     const ordemId = await db.begin(async (tx) => {
@@ -33,14 +34,15 @@ export async function POST(request: Request, ctx: Ctx) {
       // kit padrão do PMOC, se houver, vai junto
       const materiais = await materiaisDoKitPadrao(tx, "PMOC", { equipamento_ids: equips.map((e) => e.id) });
       const [o] = await tx<{ id: number }[]>`
-        insert into ordens (cliente_id, tipo_servico, descricao, status, agendado_para, tecnico_id, equipamento_ids, itens,
+        insert into ordens (cliente_id, tipo_servico, descricao, status, agendado_para, equipamento_ids, itens,
           materiais, valor_total, garantia_dias, checklist, contrato_id, token_publico, aprovado_em, observacao_cliente)
         values (${k.cliente_id}, 'PMOC', ${`Visita do contrato: ${k.nome}`}, ${agendado ? "agendado" : "aprovado"}, ${agendado},
-          ${tecnico}, ${equips.map((e) => e.id)},
+          ${equips.map((e) => e.id)},
           ${tx.json([{ descricao: "Visita PMOC (incluída no contrato)", qtd: Math.max(1, equips.length), valor_unit: 0 }])},
           ${tx.json(materiais as never)}, 0, ${t.garantia}, ${tx.json(t.checklist.map((item) => ({ item, feito: false })))}, ${id}, ${novoToken()}, now(),
           'Visita incluída na mensalidade do contrato.')
         returning id`;
+      if (tecnicos?.length) await salvarTecnicos(tx, o.id, tecnicos);
       await sincronizarEstoque(tx, o.id);
       await tx`update contratos set proxima_visita = coalesce(proxima_visita, current_date) + make_interval(months => periodicidade_meses)
         where id = ${id}`;

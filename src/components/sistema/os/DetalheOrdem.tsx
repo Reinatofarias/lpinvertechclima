@@ -36,8 +36,12 @@ import {
   FORMAS_RECEBIMENTO,
   STATUS,
   linkPublico,
+  mensagemCobranca,
+  mensagemConfirmacao,
   mensagemOrcamento,
   mensagemRecibo,
+  mensagemRetomada,
+  orcamentoVencido,
   totalItens,
   type ChecklistItem,
   type Ordem,
@@ -47,6 +51,7 @@ import { gerarPdfOrdem } from "@/lib/sistema/osPdf";
 import { GOOGLE_REVIEWS_URL } from "@/lib/constants";
 import { Carregando, Chip, ErroApi, Modal, api, lerQuemLancou, salvarQuemLancou } from "../financeiro/comum";
 import { usePessoas } from "../usePessoas";
+import { AvisoConflito, CartaoTecnicos, SeletorTecnicos } from "./Tecnicos";
 import Assinatura from "./Assinatura";
 
 type OrdemCompleta = Ordem & { recibo_assinatura: string | null };
@@ -61,6 +66,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
   const { admin } = useSessao();
   const router = useRouter();
   const pessoas = usePessoas();
+  const [abertoEm] = useState(() => Date.now());
   const [o, setO] = useState<OrdemCompleta | null>(null);
   const [erro, setErro] = useState<ErroApi | null>(null);
   const [rodada, setRodada] = useState(0);
@@ -219,7 +225,9 @@ export default function DetalheOrdem({ id }: { id: number }) {
               <CalendarClock size={15} /> {quando(o.agendado_para)}
             </span>
           )}
-          {o.tecnico_nome && <span>Técnico: {o.tecnico_nome}</span>}
+          {o.tecnico_nome && <span>
+              {o.tecnicos.length > 1 ? "Técnicos" : "Técnico"}: {o.tecnico_nome}
+            </span>}
         </div>
 
         {/* Andamento */}
@@ -280,7 +288,7 @@ export default function DetalheOrdem({ id }: { id: number }) {
           ordemId={o.id}
           cliente={o.cliente_nome}
           telefone={o.cliente_telefone}
-          tecnico={o.tecnico_nome}
+          tecnicos={o.tecnicos.map((t) => t.nome)}
           servico={o.tipo_servico}
           onMudou={recarregar}
         />
@@ -303,6 +311,24 @@ export default function DetalheOrdem({ id }: { id: number }) {
                 <CalendarClock size={16} /> Agendar
               </button>
             </div>
+            {abertoEm - new Date(o.criado_em).getTime() > 864e5 && (
+              <button
+                onClick={() => {
+                  abrirZap(mensagemRetomada(o, link));
+                  acao({ acao: "retomada" });
+                }}
+                className="btn-secundario w-full justify-center py-3"
+              >
+                <MessageCircle size={16} /> Retomar conversa do orçamento
+              </button>
+            )}
+            {(orcamentoVencido(o) || o.retomada_em) && (
+              <p className="text-xs text-alerta">
+                {[orcamentoVencido(o) ? "A validade deste orçamento já passou." : "", o.retomada_em ? `Última retomada em ${new Date(o.retomada_em).toLocaleDateString("pt-BR")}.` : ""]
+                  .filter(Boolean)
+                  .join(" ")}
+              </p>
+            )}
             <p className="text-xs text-slate-500">Quando o cliente aprovar pelo link, a situação muda sozinha.</p>
           </>
         )}
@@ -325,14 +351,13 @@ export default function DetalheOrdem({ id }: { id: number }) {
             </BotaoGrande>
             <div className="grid grid-cols-2 gap-2">
               <button
-                onClick={() =>
-                  abrirZap(
-                    `Olá, ${primeiro}! Aqui é da ${EMPRESA.nome} ❄️ Confirmando o seu serviço de ${o.tipo_servico.toLowerCase()} ${quando(o.agendado_para)}${o.tecnico_nome ? ` com o técnico ${o.tecnico_nome}` : ""}. Até lá!`,
-                  )
-                }
+                onClick={() => {
+                  abrirZap(mensagemConfirmacao(o));
+                  acao({ acao: "confirmacao" });
+                }}
                 className="btn-secundario justify-center py-3"
               >
-                <MessageCircle size={16} /> Confirmar horário
+                <MessageCircle size={16} /> {o.confirmacao_enviada_em ? "Confirmar de novo" : "Confirmar horário"}
               </button>
               <button onClick={() => setModal("agendar")} className="btn-secundario justify-center py-3">
                 <CalendarClock size={16} /> Reagendar
@@ -355,6 +380,9 @@ export default function DetalheOrdem({ id }: { id: number }) {
             <BotaoGrande onClick={() => setModal("pago")} icone={Wallet}>
               Confirmar pagamento
             </BotaoGrande>
+            <button onClick={() => abrirZap(mensagemCobranca(o, link))} className="btn-secundario w-full justify-center py-3">
+              <MessageCircle size={16} /> Enviar link para o cliente pagar
+            </button>
           </>
         )}
 
@@ -429,6 +457,9 @@ export default function DetalheOrdem({ id }: { id: number }) {
           )}
         </div>
       </div>
+
+      {/* Quem faz o serviço */}
+      <CartaoTecnicos ordem={o} pessoas={pessoas} onMudou={recarregar} />
 
       {/* Itens */}
       <div className="cartao p-4 sm:p-5">
@@ -737,13 +768,13 @@ function ModalAgendar({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemCompl
   const d0 = ordem.agendado_para ? new Date(ordem.agendado_para) : null;
   const [data, setData] = useState(d0 ? `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}` : hojeISO());
   const [hora, setHora] = useState(d0 ? `${pad(d0.getHours())}:${pad(d0.getMinutes())}` : "08:00");
-  const [tec, setTec] = useState(ordem.tecnico_id ? String(ordem.tecnico_id) : "");
+  const [tecs, setTecs] = useState(ordem.tecnicos.map((t) => t.id));
   const [erro, setErro] = useState("");
   async function salvar() {
     try {
       await api(`/api/sis/ordens/${ordem.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ acao: "agendar", agendado_para: new Date(`${data}T${hora}:00`).toISOString(), tecnico_id: tec ? Number(tec) : null }),
+        body: JSON.stringify({ acao: "agendar", agendado_para: new Date(`${data}T${hora}:00`).toISOString(), tecnico_ids: tecs }),
       });
       onSalvo();
     } catch (e) {
@@ -770,16 +801,8 @@ function ModalAgendar({ ordem, pessoas, onFechar, onSalvo }: { ordem: OrdemCompl
             </Chip>
           ))}
         </div>
-        <div>
-          <span className="rotulo">Técnico</span>
-          <div className="flex flex-wrap gap-2">
-            {pessoas.filter((p) => p.ativo && p.tecnico !== false).map((p) => (
-              <Chip key={p.id} ativo={tec === String(p.id)} onClick={() => setTec(String(p.id))}>
-                {p.nome}
-              </Chip>
-            ))}
-          </div>
-        </div>
+        <SeletorTecnicos pessoas={pessoas} valor={tecs} onChange={setTecs} />
+        <AvisoConflito data={data} hora={hora} tecnicos={tecs} ignorar={ordem.id} />
         {erro && <p className="text-sm text-negativo">{erro}</p>}
         <button onClick={salvar} className="btn-primario w-full justify-center py-3.5 text-base">
           <CalendarClock size={18} /> Agendar

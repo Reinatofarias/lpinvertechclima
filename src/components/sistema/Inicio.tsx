@@ -227,6 +227,9 @@ export default function Inicio() {
                         href={linkWhatsapp(l.telefone, `Olá, ${l.nome.split(" ")[0]}! Aqui é da ${MARCA.nome}. `)}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() =>
+                          api(`/api/sis/crm/${l.id}/atividade`, { method: "POST", keepalive: true, body: JSON.stringify({ tipo: "whatsapp" }) }).catch(() => {})
+                        }
                         className="btn-secundario min-h-9 px-2.5"
                         aria-label={`WhatsApp de ${l.nome}`}
                         title="Abrir WhatsApp"

@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     // Em aberto: todos. Fechados e desqualificados: só os do período (para o quadro não crescer sem fim).
     const leads = await db`
       select c.id, c.nome, c.telefone, c.bairro, c.origem, c.etapa, c.etapa_em, c.motivo_perda, c.responsavel_id,
-        p.nome as responsavel, c.proximo_contato, c.primeiro_contato_em, c.ultimo_contato_em, c.criado_em,
+        p.nome as responsavel, to_char(c.proximo_contato, 'YYYY-MM-DD') as proximo_contato, c.primeiro_contato_em, c.ultimo_contato_em, coalesce(c.ciclo_em, c.criado_em) as criado_em, c.ciclo_em is not null as voltou,
         c.origem_detalhe->>'utm_campaign' as campanha, c.origem_detalhe->>'pagina' as pagina,
         (select count(*)::int from crm_atividades a where a.cliente_id = c.id and a.tipo in ('whatsapp','ligacao','visita')) as contatos,
         (select o.valor_total::float8 from ordens o where o.cliente_id = c.id and o.status <> 'cancelado' order by o.criado_em desc limit 1) as valor
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
 
     // Números dos leads que ENTRARAM no período
     const [n] = await db`
-      with p as (select * from clientes where etapa is not null and criado_em > now() - make_interval(days => ${dias}))
+      with p as (select etapa, primeiro_contato_em, coalesce(ciclo_em, criado_em) as criado_em from clientes where etapa is not null and coalesce(ciclo_em, criado_em) > now() - make_interval(days => ${dias}))
       select
         count(*)::int as entraram,
         count(*) filter (where etapa = 'novo')::int as sem_contato,
@@ -46,16 +46,16 @@ export async function GET(request: Request) {
         count(*) filter (where c.etapa in ('qualificado','orcamento','ganho'))::int as qualificados,
         count(*) filter (where c.etapa = 'desqualificado')::int as desqualificados,
         count(*) filter (where c.etapa = 'ganho')::int as fechados,
-        percentile_cont(0.5) within group (order by extract(epoch from (c.primeiro_contato_em - c.criado_em)) / 3600)
+        percentile_cont(0.5) within group (order by extract(epoch from (c.primeiro_contato_em - coalesce(c.ciclo_em, c.criado_em))) / 3600)
           filter (where c.primeiro_contato_em is not null) as horas_resposta
       from clientes c left join fin_pessoas p on p.id = c.responsavel_id
-      where c.etapa is not null and c.criado_em > now() - make_interval(days => ${dias})
+      where c.etapa is not null and coalesce(c.ciclo_em, c.criado_em) > now() - make_interval(days => ${dias})
       group by 1 order by 2 desc`;
     const porOrigem = await db`
       select coalesce(origem, 'Não informado') as nome, count(*)::int as leads,
         count(*) filter (where etapa in ('qualificado','orcamento','ganho'))::int as qualificados,
         count(*) filter (where etapa = 'ganho')::int as fechados
-      from clientes where etapa is not null and criado_em > now() - make_interval(days => ${dias})
+      from clientes where etapa is not null and coalesce(ciclo_em, criado_em) > now() - make_interval(days => ${dias})
       group by 1 order by 2 desc`;
     const pessoas = await db`select id, nome from fin_pessoas where ativo order by nome`;
     return NextResponse.json({ dias, leads, numeros: n, motivos, porResponsavel, porOrigem, pessoas });

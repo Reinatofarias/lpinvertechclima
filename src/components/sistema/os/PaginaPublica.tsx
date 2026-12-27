@@ -5,6 +5,7 @@ import { CalendarClock, CheckCircle2, Download, Loader2, MessageCircle, ShieldCh
 import MarcaLogo from "../MarcaLogo";
 import { EMPRESA, totalItens, type OrdemPublica } from "@/lib/sistema/ordens";
 import { gerarPdfOrdem } from "@/lib/sistema/osPdf";
+import PixCliente from "./PixCliente";
 import Assinatura from "./Assinatura";
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -242,10 +243,21 @@ export default function PaginaPublica({ token }: { token: string }) {
               </p>
             )}
 
-            {o.status === "concluido" && !o.pago && (
+            {!o.pago && (o.status === "concluido" || (o.status === "em_andamento" && o.pix)) && (
               <div className="cartao p-5 text-center">
-                <p className="font-semibold text-tinta">Pagamento pendente</p>
-                <p className="mt-1 text-sm text-slate-500">Assim que o pagamento for confirmado, o recibo fica disponível para assinatura.</p>
+                <p className="font-semibold text-tinta">{o.pix ? "Pagar com Pix" : "Pagamento pendente"}</p>
+                {o.pix && <PixCliente pix={o.pix} valor={brl(o.valor_total)} />}
+                {o.pix && (
+                  <a
+                    href={`https://wa.me/${EMPRESA.whatsapp}?text=${encodeURIComponent(`Olá! Paguei o serviço nº ${o.numero} (${brl(o.valor_total)}). Segue o comprovante.`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-secundario mt-3 w-full justify-center py-3"
+                  >
+                    <MessageCircle size={16} className="text-positivo" /> Já paguei, enviar comprovante
+                  </a>
+                )}
+                <p className="mt-3 text-sm text-slate-500">Assim que o pagamento for confirmado, o recibo fica disponível para assinatura.</p>
               </div>
             )}
 
