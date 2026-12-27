@@ -1,4 +1,5 @@
 import "server-only";
+import { proximoFollowup, situacaoFollowup } from "./followupServidor";
 import { randomBytes } from "node:crypto";
 import type postgres from "postgres";
 import { totalItens, type ItemOrdem, type Ordem, type OrdemPublica, type ChecklistItem } from "./ordens";
@@ -79,7 +80,8 @@ const SELECT = (db: Sql) => db`
     o.aprovado_por_nome, o.recibo_assinado_em, o.recibo_assinado_por, o.avaliacao_pedida_em,
     o.comissao_valor::float8 as comissao_valor, o.custo_material::float8 as custo_material,
     o.estoque_baixado_em, o.criado_em, o.contrato_id,
-    o.confirmacao_enviada_em, o.retomada_em,
+    o.confirmacao_enviada_em, o.retomada_em, o.retomadas, o.enviado_em, o.visto_em, o.motivo_perda,
+    ${situacaoFollowup(db)} as followup, to_char(${proximoFollowup(db)}, 'YYYY-MM-DD') as proximo_followup,
     coalesce((select jsonb_agg(jsonb_build_object('id', t.pessoa_id, 'nome', p.nome, 'parte_pct', t.parte_pct,
         'comissao_pct', t.comissao_pct, 'valor_parte', t.valor_parte, 'comissao_valor', t.comissao_valor)
         order by t.posicao, t.pessoa_id)

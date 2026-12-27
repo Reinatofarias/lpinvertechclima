@@ -1,3 +1,4 @@
+import type { SituacaoFollowup } from "./followup";
 // Orçamentos e ordens de serviço: tipos, regras e textos (seguro no navegador).
 import { MARCA } from "./marca";
 import type { PixPublico } from "./pix";
@@ -150,7 +151,15 @@ export interface Ordem {
   estoque_baixado_em: string | null;
   criado_em: string;
   confirmacao_enviada_em: string | null;
+  /** Último follow-up do orçamento e quantos já foram feitos. */
   retomada_em: string | null;
+  retomadas: number;
+  enviado_em: string | null;
+  /** Primeira vez que o cliente abriu o link do orçamento. */
+  visto_em: string | null;
+  motivo_perda: string | null;
+  followup: SituacaoFollowup | null;
+  proximo_followup: string | null;
   /** Materiais da instalação/serviço, com saldo e custo (só no detalhe). */
   materiais?: MaterialVisto[];
   fotos?: Array<{ id: number; etapa: string }>;
@@ -206,15 +215,6 @@ export function mensagemOrcamento(o: { cliente_nome: string; tipo_servico: strin
 /** O orçamento já passou da validade? */
 export const orcamentoVencido = (o: { criado_em: string; validade_dias: number }) =>
   Date.now() > new Date(o.criado_em).getTime() + o.validade_dias * 864e5;
-
-/** Retomar a conversa de um orçamento sem resposta. */
-export function mensagemRetomada(o: { cliente_nome: string; tipo_servico: string; criado_em: string; validade_dias: number }, link: string) {
-  const nome = o.cliente_nome.split(" ")[0];
-  const fim = orcamentoVencido(o)
-    ? "O prazo dele já passou, mas se ainda tiver interesse eu confiro o valor e atualizo para você."
-    : "Ficou alguma dúvida ou quer ajustar alguma coisa? Se estiver tudo certo, dá para aprovar pelo próprio link e já escolher o melhor dia.";
-  return `Olá, ${nome}! Aqui é da ${EMPRESA.nome} ❄️\n\nPassando para saber se você conseguiu ver o orçamento de *${o.tipo_servico}*:\n${link}\n\n${fim}`;
-}
 
 /** Confirmação da véspera. */
 export function mensagemConfirmacao(o: { cliente_nome: string; tipo_servico: string; agendado_para: string | null; tecnicos: TecnicoOrdem[] }) {

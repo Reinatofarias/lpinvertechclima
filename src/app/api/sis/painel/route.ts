@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
 import { nomesTecnicos, temTecnico } from "@/lib/sistema/tecnicosServidor";
+import { proximoFollowup, situacaoFollowup } from "@/lib/sistema/followupServidor";
 import { erroBanco, exigirSessaoCom } from "@/lib/sistema/api";
 
 // GET /api/sis/painel → tela inicial: serviços de hoje, fila do que precisa de atenção, mês e leads recentes
@@ -24,7 +25,9 @@ export async function GET() {
         lembrar_atrasados: number;
         lembrar_semana: number;
         aprovados_sem_data: number;
-        orcamentos_parados: number;
+        followup: number;
+        followup_decidir: number;
+        followup_conferir: number;
         leads_novos: number;
         sem_contato: number;
         retornos: number;
@@ -42,6 +45,7 @@ export async function GET() {
       }[]
     >`
       with d as (select (now() at time zone 'America/Araguaina')::date as hoje),
+      fu as (select ${situacaoFollowup(db)} as situacao from ordens o join clientes c on c.id = o.cliente_id where o.status = 'orcamento'),
       lemb as (
         select e.cliente_id,
           min((coalesce(e.ultima_manutencao, e.instalado_em) + make_interval(months => e.intervalo_meses))::date) as prox,
@@ -55,9 +59,9 @@ export async function GET() {
         (select count(*)::int from lemb, d where not avisado and prox < d.hoje) as lembrar_atrasados,
         (select count(*)::int from lemb, d where not avisado and prox >= d.hoje) as lembrar_semana,
         (select count(*)::int from ordens where status = 'aprovado' and agendado_para is null) as aprovados_sem_data,
-        (select count(*)::int from ordens where status = 'orcamento' and criado_em < now() - interval '3 days'
-          and criado_em > now() - interval '45 days'
-          and (retomada_em is null or retomada_em < now() - interval '5 days')) as orcamentos_parados,
+        (select count(*)::int from fu where situacao = 'falar') as followup,
+        (select count(*)::int from fu where situacao = 'decidir') as followup_decidir,
+        (select count(*)::int from fu where situacao = 'conferir') as followup_conferir,
         (select count(*)::int from clientes where etapa = 'novo') as sem_contato,
         (select count(*)::int from clientes, d where etapa in ('contato','qualificado','orcamento') and proximo_contato <= d.hoje) as retornos,
         (select count(*)::int from ordens o, d where o.status = 'agendado' and o.confirmacao_enviada_em is null
@@ -108,6 +112,13 @@ export async function GET() {
       from p join clientes c on c.id = p.cliente_id, d
       where c.status <> 'perdido' and not p.avisado order by p.prox, c.nome limit 5`;
 
+    // follow-up de orçamentos: os de hoje primeiro, depois os próximos dias
+    const followups = await db`
+      select *, count(*) over ()::int as total from (
+        select o.id, c.nome, o.tipo_servico, o.retomadas, ${situacaoFollowup(db)} as situacao, to_char(${proximoFollowup(db)}, 'YYYY-MM-DD') as dia
+        from ordens o join clientes c on c.id = o.cliente_id where o.status = 'orcamento'
+      ) x where situacao in ('falar', 'decidir', 'aguardar') order by dia, id limit 5`;
+
     const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     const s = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
     const fila = [
@@ -126,6 +137,24 @@ export async function GET() {
         detalhe: "O dia combinado chegou, ou o cliente chamou de novo",
         href: "/sistema/crm",
         acao: "Retornar",
+      },
+      (f.followup || f.followup_decidir) && {
+        id: "followup",
+        tom: "negativo",
+        titulo: `${f.followup + f.followup_decidir} ${s(f.followup + f.followup_decidir, "orçamento", "orçamentos")} para follow-up hoje`,
+        detalhe: f.followup_decidir
+          ? `${f.followup_decidir} sem resposta depois de todos os contatos: decida se encerra`
+          : "A mensagem de cada cliente já está pronta",
+        href: "/sistema/agenda?aba=orcamentos",
+        acao: "Falar",
+      },
+      f.followup_conferir && {
+        id: "conferir",
+        tom: "alerta",
+        titulo: `${f.followup_conferir} ${s(f.followup_conferir, "orçamento com a data já passada", "orçamentos com a data já passada")}`,
+        detalhe: "O serviço foi feito? Conclua, remarque ou encerre",
+        href: "/sistema/agenda?aba=orcamentos",
+        acao: "Conferir",
       },
       f.confirmar && {
         id: "confirmar",
@@ -207,14 +236,6 @@ export async function GET() {
         href: "/sistema/agenda?aba=todos",
         acao: "Ver",
       },
-      f.orcamentos_parados && {
-        id: "orcamentos",
-        tom: "info",
-        titulo: `${f.orcamentos_parados} ${s(f.orcamentos_parados, "orçamento sem resposta", "orçamentos sem resposta")}`,
-        detalhe: "Feitos há mais de 3 dias. A mensagem para retomar já está pronta",
-        href: "/sistema/agenda?aba=orcamentos",
-        acao: "Retomar",
-      },
       f.sem_assinatura && {
         id: "assinatura",
         tom: "info",
@@ -235,8 +256,8 @@ export async function GET() {
       // técnico não vê pendências de dinheiro
       .filter((x) => !tecnico || !["pagar", "receber", "visitas", "contratosfim"].includes(x.id));
 
-    if (tecnico) return NextResponse.json({ hoje, fila, mes: null, caixinhas: null, leads, limpezas });
-    return NextResponse.json({ hoje, fila, mes, caixinhas: cx.total, leads, limpezas });
+    if (tecnico) return NextResponse.json({ hoje, fila, mes: null, caixinhas: null, leads, limpezas, followups });
+    return NextResponse.json({ hoje, fila, mes, caixinhas: cx.total, leads, limpezas, followups });
   } catch (e) {
     return erroBanco(e);
   }

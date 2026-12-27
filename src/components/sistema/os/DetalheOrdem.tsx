@@ -40,7 +40,6 @@ import {
   mensagemConfirmacao,
   mensagemOrcamento,
   mensagemRecibo,
-  mensagemRetomada,
   orcamentoVencido,
   totalItens,
   type ChecklistItem,
@@ -53,6 +52,7 @@ import { Carregando, Chip, ErroApi, Modal, api, lerQuemLancou, salvarQuemLancou 
 import { usePessoas } from "../usePessoas";
 import { AvisoConflito, CartaoTecnicos, SeletorTecnicos } from "./Tecnicos";
 import Assinatura from "./Assinatura";
+import FollowUp from "./FollowUp";
 
 type OrdemCompleta = Ordem & { recibo_assinatura: string | null };
 
@@ -66,7 +66,6 @@ export default function DetalheOrdem({ id }: { id: number }) {
   const { admin } = useSessao();
   const router = useRouter();
   const pessoas = usePessoas();
-  const [abertoEm] = useState(() => Date.now());
   const [o, setO] = useState<OrdemCompleta | null>(null);
   const [erro, setErro] = useState<ErroApi | null>(null);
   const [rodada, setRodada] = useState(0);
@@ -300,7 +299,10 @@ export default function DetalheOrdem({ id }: { id: number }) {
 
         {o.status === "orcamento" && (
           <>
-            <BotaoGrande onClick={() => abrirZap(mensagemOrcamento(o, link))} icone={MessageCircle}>
+            <BotaoGrande onClick={() => {
+                abrirZap(mensagemOrcamento(o, link));
+                acao({ acao: "enviado" });
+              }} icone={MessageCircle}>
               Enviar orçamento no WhatsApp
             </BotaoGrande>
             <div className="grid grid-cols-2 gap-2">
@@ -311,24 +313,8 @@ export default function DetalheOrdem({ id }: { id: number }) {
                 <CalendarClock size={16} /> Agendar
               </button>
             </div>
-            {abertoEm - new Date(o.criado_em).getTime() > 864e5 && (
-              <button
-                onClick={() => {
-                  abrirZap(mensagemRetomada(o, link));
-                  acao({ acao: "retomada" });
-                }}
-                className="btn-secundario w-full justify-center py-3"
-              >
-                <MessageCircle size={16} /> Retomar conversa do orçamento
-              </button>
-            )}
-            {(orcamentoVencido(o) || o.retomada_em) && (
-              <p className="text-xs text-alerta">
-                {[orcamentoVencido(o) ? "A validade deste orçamento já passou." : "", o.retomada_em ? `Última retomada em ${new Date(o.retomada_em).toLocaleDateString("pt-BR")}.` : ""]
-                  .filter(Boolean)
-                  .join(" ")}
-              </p>
-            )}
+            <FollowUp o={o} onMudou={recarregar} noDetalhe />
+            {orcamentoVencido(o) && <p className="text-xs text-alerta">A validade deste orçamento já passou.</p>}
             <p className="text-xs text-slate-500">Quando o cliente aprovar pelo link, a situação muda sozinha.</p>
           </>
         )}

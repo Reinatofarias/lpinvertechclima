@@ -1,13 +1,15 @@
 import { NextResponse, after } from "next/server";
+import type { TransactionSql } from "postgres";
 import { excluirOrdens } from "@/lib/sistema/exclusoes";
 import { banco } from "@/lib/sistema/db";
-import { avancarAte, recuarSeNaoFechou } from "@/lib/sistema/crmServidor";
+import { avancarAte, moverEtapa, recuarSeNaoFechou } from "@/lib/sistema/crmServidor";
 import { erroBanco, exigirSessao, exigirSessaoCom } from "@/lib/sistema/api";
 import { acertarAutomatico } from "@/lib/sistema/limpezas";
 import { avisarTecnicos } from "@/lib/sistema/avisosTecnico";
 import { partesValidas } from "@/lib/sistema/tecnicos";
 import { lerTecnicos, salvarTecnicos } from "@/lib/sistema/tecnicosServidor";
 import { assinarRecibo, carregarOrdem, semDinheiroInterno, validarOrdem } from "@/lib/sistema/ordensServidor";
+import { TOTAL_PASSOS, esperaDepois } from "@/lib/sistema/followup";
 import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -84,7 +86,8 @@ export async function PUT(request: Request, ctx: Ctx) {
 }
 
 // PATCH /api/sis/ordens/:id { acao, ... }
-// acoes: aprovar | agendar | iniciar | cancelar | reabrir | checklist | marcar_pago | desfazer_conclusao | assinar | avaliacao | tecnicos | confirmacao | retomada
+// acoes: aprovar | agendar | iniciar | cancelar | reabrir | checklist | marcar_pago | desfazer_conclusao | assinar | avaliacao | tecnicos | confirmacao |
+//        enviado | retomada | adiar_followup | encerrar_followup
 export async function PATCH(request: Request, ctx: Ctx) {
   const s = await exigirSessaoCom();
   if ("negado" in s) return s.negado;
@@ -100,6 +103,13 @@ export async function PATCH(request: Request, ctx: Ctx) {
       select status, lancamento_id, recibo_assinado_em, pago, cliente_id from ordens where id = ${id}`;
     if (!o) return NextResponse.json({ erro: "Serviço não encontrado." }, { status: 404 });
     const erro = (m: string) => NextResponse.json({ erro: m }, { status: 409 });
+
+    const registrarContato = async (tx: TransactionSql, tipo: "whatsapp" | "ligacao", texto: string) => {
+      await tx`insert into crm_atividades (cliente_id, tipo, texto, usuario, pessoa_id)
+        values (${o.cliente_id}, ${tipo}, ${texto}, ${s.sessao.nome}, ${s.sessao.pessoaId})`;
+      await tx`update clientes set ultimo_contato_em = now(), primeiro_contato_em = coalesce(primeiro_contato_em, now()),
+        responsavel_id = coalesce(responsavel_id, ${s.sessao.pessoaId}) where id = ${o.cliente_id}`;
+    };
 
     switch (b.acao) {
       case "aprovar":
@@ -145,7 +155,8 @@ export async function PATCH(request: Request, ctx: Ctx) {
         break;
       case "reabrir":
         if (o.status !== "cancelado") return erro("Só serviços cancelados podem ser reabertos.");
-        await db`update ordens set status = 'orcamento', atualizado_em = now() where id = ${id}`;
+        await db`update ordens set status = 'orcamento', motivo_perda = null, retomadas = 0,
+          proxima_retomada = (now() at time zone 'America/Araguaina')::date + 1, atualizado_em = now() where id = ${id}`;
         await avancarAte(db, o.cliente_id, "orcamento", "Orçamento reaberto");
         break;
       case "checklist": {
@@ -205,12 +216,62 @@ export async function PATCH(request: Request, ctx: Ctx) {
       case "confirmacao":
         await db`update ordens set confirmacao_enviada_em = now() where id = ${id}`;
         break;
-      case "retomada":
-        await db`update ordens set retomada_em = now() where id = ${id}`;
-        await db`insert into crm_atividades (cliente_id, tipo, texto, usuario, pessoa_id)
-          values (${o.cliente_id}, 'whatsapp', ${`Retomada do orçamento nº ${id}`}, ${s.sessao.nome}, ${s.sessao.pessoaId})`;
-        await db`update clientes set ultimo_contato_em = now() where id = ${o.cliente_id}`;
+      case "enviado":
+        // enviou (ou reenviou) o link: a cadência conta a partir daqui enquanto nenhum contato foi feito
+        if (o.status !== "orcamento") break;
+        await db.begin(async (tx) => {
+          await tx`update ordens set enviado_em = now(), proxima_retomada = case when retomadas = 0
+            then (now() at time zone 'America/Araguaina')::date + 1 else proxima_retomada end where id = ${id}`;
+          await registrarContato(tx, "whatsapp", `Orçamento nº ${id} enviado`);
+        });
         break;
+      case "retomada": {
+        if (o.status !== "orcamento") return erro("Esse orçamento já teve resposta.");
+        const canal = b.canal === "ligacao" ? "ligacao" : "whatsapp";
+        await db.begin(async (tx) => {
+          // trava a linha: dois toques juntos, ou mensagem e ligação no mesmo dia, contam como um contato
+          const [f] = await tx<{ retomadas: number; hoje: boolean }[]>`
+            select retomadas, coalesce((retomada_em at time zone 'America/Araguaina')::date = (now() at time zone 'America/Araguaina')::date, false) as hoje
+            from ordens where id = ${id} for update`;
+          const n = f.hoje && f.retomadas > 0 ? f.retomadas : f.retomadas + 1;
+          await tx`update ordens set retomada_em = now(), retomadas = ${n},
+            proxima_retomada = (now() at time zone 'America/Araguaina')::date + ${esperaDepois(n)}::int where id = ${id}`;
+          await registrarContato(tx, canal, `Follow-up ${Math.min(n, TOTAL_PASSOS)} de ${TOTAL_PASSOS} do orçamento nº ${id}`);
+          // o "Retornar em" que já chegou foi cumprido
+          await tx`update clientes set proximo_contato = null where id = ${o.cliente_id}
+            and proximo_contato <= (now() at time zone 'America/Araguaina')::date`;
+        });
+        break;
+      }
+      case "adiar_followup": {
+        if (o.status !== "orcamento") return erro("Esse orçamento já teve resposta.");
+        const dia = typeof b.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.data) && new Date(`${b.data}T00:00:00Z`).toJSON()?.startsWith(b.data) ? b.data : null;
+        const [v] = dia ? await db<{ ok: boolean }[]>`select ${dia}::date > (now() at time zone 'America/Araguaina')::date as ok` : [{ ok: false }];
+        if (!v.ok) return NextResponse.json({ erro: "Escolha um dia a partir de amanhã." }, { status: 400 });
+        await db.begin(async (tx) => {
+          await tx`update ordens set proxima_retomada = ${dia}::date where id = ${id}`;
+          await tx`update clientes set proximo_contato = null where id = ${o.cliente_id}`;
+          await tx`insert into crm_atividades (cliente_id, tipo, texto, usuario, pessoa_id)
+            values (${o.cliente_id}, 'nota', ${`Falar de novo sobre o orçamento nº ${id} em ${dia!.split("-").reverse().join("/")}`}, ${s.sessao.nome}, ${s.sessao.pessoaId})`;
+        });
+        break;
+      }
+      case "encerrar_followup": {
+        if (o.status !== "orcamento") return erro("Esse orçamento já teve resposta.");
+        const motivo = typeof b.motivo === "string" ? b.motivo.trim().slice(0, 200) : "";
+        if (motivo.length < 3) return NextResponse.json({ erro: "Diga por que não fechou." }, { status: 400 });
+        await db.begin(async (tx) => {
+          await tx`update ordens set status = 'cancelado', motivo_perda = ${motivo}, atualizado_em = now() where id = ${id}`;
+          await tx`insert into crm_atividades (cliente_id, tipo, texto, usuario, pessoa_id)
+            values (${o.cliente_id}, 'nota', ${`Orçamento nº ${id} não fechou: ${motivo}`}, ${s.sessao.nome}, ${s.sessao.pessoaId})`;
+          // só desqualifica quem não tem outro orçamento, serviço ou contrato
+          const [{ outro }] = await tx<{ outro: boolean }[]>`
+            select exists(select 1 from ordens where cliente_id = ${o.cliente_id} and status <> 'cancelado')
+              or exists(select 1 from contratos where cliente_id = ${o.cliente_id} and ativo) as outro`;
+          if (!outro) await moverEtapa(tx, o.cliente_id, "desqualificado", { usuario: s.sessao.nome, pessoaId: s.sessao.pessoaId }, motivo);
+        });
+        break;
+      }
       case "avaliacao":
         await db`update ordens set avaliacao_pedida_em = now() where id = ${id}`;
         break;

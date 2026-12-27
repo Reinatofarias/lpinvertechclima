@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, CalendarClock, MessageCircle, Plus, Search, UserRound } from "lucide-react";
 import { ETAPAS, MOTIVOS_PERDA, type Etapa } from "@/lib/sistema/crm";
+import type { SituacaoFollowup } from "@/lib/sistema/followup";
 import { linkWhatsapp } from "@/lib/sistema/clientes";
 import { dinheiro } from "@/lib/sistema/formato";
 import { MARCA } from "@/lib/sistema/marca";
 import { Carregando, ErroApi, Modal, SemBanco, api } from "../financeiro/comum";
-import { Cabecalho, Painel } from "../ui";
+import { Cabecalho, Painel, VerTudo } from "../ui";
 import DetalheLead from "./DetalheLead";
 
 export interface LeadCard {
@@ -32,6 +33,8 @@ export interface LeadCard {
   voltou: boolean;
   contatos: number;
   valor: number | null;
+  /** Situação do follow-up do orçamento em aberto. */
+  followup: SituacaoFollowup | null;
 }
 
 interface Dados {
@@ -49,6 +52,7 @@ interface Dados {
   motivos: Array<{ motivo: string; qtd: number }>;
   porResponsavel: Array<{ nome: string; leads: number; atendidos: number; qualificados: number; desqualificados: number; fechados: number; horas_resposta: number | null }>;
   porOrigem: Array<{ nome: string; leads: number; qualificados: number; fechados: number }>;
+  followup: { feitos: number; hoje: number; atrasados: number; fechados: number; encerrados: number };
   pessoas: Array<{ id: number; nome: string }>;
 }
 
@@ -259,6 +263,26 @@ export default function Funil() {
             Fechados e desqualificados mostram só os dos últimos {dias} dias. A etapa muda sozinha com a agenda: orçamento criado, serviço aprovado, agendado, iniciado, concluído ou cancelado.
           </p>
 
+          {/* Cadência dos orçamentos */}
+          <Painel
+            titulo="Follow-up dos orçamentos"
+            descricao={`Contatos feitos nos últimos ${dias} dias e o que falta agora`}
+            acao={<VerTudo href="/sistema/agenda?aba=orcamentos">Orçamentos</VerTudo>}
+            semPadding
+          >
+            <div className="grid grid-cols-2 gap-y-4 py-4 sm:grid-cols-4 sm:divide-x sm:divide-linha">
+              <Numero
+                rotulo="Para falar agora"
+                valor={String(dados.followup.hoje)}
+                detalhe={dados.followup.atrasados ? `${dados.followup.atrasados} de dias anteriores` : "nenhum atrasado"}
+                tom={dados.followup.atrasados ? "negativo" : undefined}
+              />
+              <Numero rotulo="Contatos feitos" valor={String(dados.followup.feitos)} />
+              <Numero rotulo="Fecharam depois do follow-up" valor={String(dados.followup.fechados)} tom="positivo" />
+              <Numero rotulo="Encerrados com motivo" valor={String(dados.followup.encerrados)} />
+            </div>
+          </Painel>
+
           {/* Como está o atendimento */}
           <div className="grid gap-5 lg:grid-cols-2">
             <Painel titulo="Quem está atendendo" descricao={`Leads que entraram nos últimos ${dias} dias`} semPadding>
@@ -403,6 +427,11 @@ function Cartao({ l, hoje, agora, onAbrir, onArrastar, onSoltar }: { l: LeadCard
         {l.voltou && !fim && <span className="selo selo-marca mt-2">Chamou de novo</span>}
         {l.etapa === "desqualificado" && l.motivo_perda && <span className="selo selo-negativo mt-2">{l.motivo_perda}</span>}
         {l.valor !== null && l.valor > 0 && !fim && <span className="valor mt-2 block text-sm font-medium text-tinta">{dinheiro(l.valor)}</span>}
+        {(l.followup === "falar" || l.followup === "decidir") && !fim && !retornoVencido && (
+          <span className="mt-2 flex items-center gap-1 text-xs font-medium text-negativo">
+            <AlertTriangle size={12} /> {l.followup === "falar" ? "Follow-up para hoje" : "Sem resposta: decidir"}
+          </span>
+        )}
         {(semContatoAtrasado || retornoVencido) && (
           <span className="mt-2 flex items-center gap-1 text-xs font-medium text-negativo">
             <AlertTriangle size={12} /> {semContatoAtrasado ? `Sem contato há ${tempo(l.criado_em)}` : "Retorno marcado para hoje ou antes"}

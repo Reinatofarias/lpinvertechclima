@@ -5,6 +5,8 @@ import { assinarRecibo, carregarOrdem, paraPublica } from "@/lib/sistema/ordensS
 import { copiaECola, normalizarChave } from "@/lib/sistema/pix";
 import { MARCA } from "@/lib/sistema/marca";
 import { enviarAviso } from "@/lib/sistema/push";
+import { sessaoAtual } from "@/lib/sistema/api";
+import { avisarAtendimento } from "@/lib/sistema/followupServidor";
 import { sincronizarEstoque } from "@/lib/sistema/estoqueOrdem";
 
 // Link público do cliente: /os/:token
@@ -20,6 +22,20 @@ export async function GET(_r: Request, ctx: Ctx) {
     const db = await banco();
     const o = await carregarOrdem(db, { token });
     if (!o || o.status === "cancelado") return NextResponse.json({ erro: "Link inválido ou expirado." }, { status: 404 });
+    // primeira vez que o cliente abre o orçamento (a equipe logada não conta): boa hora para falar com ele
+    if (o.status === "orcamento" && !o.visto_em && !(await sessaoAtual())) {
+      const [v] = await db`update ordens set visto_em = now() where id = ${o.id} and visto_em is null returning id`;
+      if (v) {
+        after(() =>
+          avisarAtendimento(db, {
+            titulo: "Cliente abriu o orçamento",
+            corpo: `${o.cliente_nome} está vendo o orçamento de ${o.tipo_servico}. Boa hora para tirar dúvidas.`,
+            url: `/sistema/os/${o.id}`,
+            tag: `os-${o.id}`,
+          }).catch(() => 0),
+        );
+      }
+    }
     // valor em aberto: mostra o Pix, se a chave estiver cadastrada
     let pix = null;
     if (!o.pago && o.valor_total > 0 && ["em_andamento", "concluido"].includes(o.status)) {

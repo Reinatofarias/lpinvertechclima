@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CalendarDays, CheckCircle2, ChevronRight, FileText, MapPin, MessageCircle, Plus } from "lucide-react";
 import { dataBR, dinheiro } from "@/lib/sistema/formato";
 import { linkWhatsapp } from "@/lib/sistema/clientes";
+import { TOTAL_PASSOS, type SituacaoFollowup } from "@/lib/sistema/followup";
 import { MARCA } from "@/lib/sistema/marca";
 import { STATUS, type StatusOrdem } from "@/lib/sistema/ordens";
 import { Carregando, ErroApi, SemBanco, api } from "./financeiro/comum";
@@ -39,6 +40,7 @@ interface DadosPainel {
   mes: { entradas: number; saidas: number; a_pagar: number; a_receber: number } | null;
   caixinhas: number | null;
   limpezas: Array<{ id: number; nome: string; ultima: string; proxima: string; na_hora: boolean; total: number }>;
+  followups: Array<{ id: number; nome: string; tipo_servico: string; retomadas: number; situacao: SituacaoFollowup; dia: string; total: number }>;
   leads: Array<{ id: number; nome: string; telefone: string | null; origem: string | null; criado_em: string }>;
 }
 
@@ -203,6 +205,44 @@ export default function Inicio() {
               </p>
             )}
           </Link>
+          )}
+
+          {/* Follow-up: com quem falar hoje e quem vem aí */}
+          {p.followups.length > 0 && (
+            <Painel
+              titulo="Follow-up de orçamentos"
+              descricao="Quem recebeu orçamento e ainda não respondeu"
+              acao={<VerTudo href="/sistema/agenda?aba=orcamentos">{`Ver todos (${p.followups[0].total})`}</VerTudo>}
+              semPadding
+            >
+              <ul>
+                {p.followups.map((f) => (
+                  <li key={f.id} className="linha-lista">
+                    <Link href={`/sistema/os/${f.id}`} className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-tinta">{f.nome}</p>
+                      <p className="truncate text-xs text-slate-500">
+                        {f.tipo_servico} · {f.retomadas >= TOTAL_PASSOS ? "contatos feitos" : `contato ${f.retomadas + 1} de ${TOTAL_PASSOS}`}
+                      </p>
+                    </Link>
+                    {f.situacao === "aguardar" ? (
+                      <span className="shrink-0 text-xs text-slate-500">
+                        falar em <b className="font-semibold text-slate-700">{dataBR(f.dia)}</b>
+                      </span>
+                    ) : (
+                      <Link href="/sistema/agenda?aba=orcamentos" className="btn-secundario min-h-9 shrink-0">
+                        {f.situacao === "decidir" ? (
+                          "Decidir"
+                        ) : (
+                          <>
+                            <MessageCircle size={16} className="text-positivo" /> Falar
+                          </>
+                        )}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Painel>
           )}
 
           {/* Limpezas: quem lembrar agora e quem vem aí */}

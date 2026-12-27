@@ -340,6 +340,21 @@ export async function criarEstruturaServicos(db: Sql) {
   await db`alter table ordens add column if not exists confirmacao_enviada_em timestamptz`;
   await db`alter table ordens add column if not exists retomada_em timestamptz`;
 
+  // Follow-up do orçamento: contatos feitos, dia do próximo, envio, primeira abertura pelo cliente e motivo de não fechar
+  await db`alter table ordens add column if not exists retomadas integer not null default 0`;
+  await db`alter table ordens add column if not exists proxima_retomada date`;
+  await db`alter table ordens add column if not exists enviado_em timestamptz`;
+  await db`alter table ordens add column if not exists visto_em timestamptz`;
+  await db`alter table ordens add column if not exists motivo_perda text`;
+  // Orçamentos que já estavam parados entram na cadência a partir de hoje (uma vez só)
+  await db`
+    with primeira as (
+      insert into sis_config (chave, valor) values ('followup_inicio', '1') on conflict do nothing returning chave
+    )
+    update ordens set retomadas = case when retomada_em is null then 0 else 1 end,
+      proxima_retomada = greatest((now() at time zone 'America/Araguaina')::date, (coalesce(retomada_em, criado_em) at time zone 'America/Araguaina')::date + 1)
+    where status = 'orcamento' and exists (select 1 from primeira)`;
+
   // CRM: quando o cliente voltou a chamar (recomeça no funil) e quando a equipe foi cobrada pelo lead parado
   await db`alter table clientes add column if not exists ciclo_em timestamptz`;
   await db`alter table clientes add column if not exists cobrado_em timestamptz`;

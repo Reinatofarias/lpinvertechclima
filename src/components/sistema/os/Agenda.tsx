@@ -7,11 +7,14 @@ import Link from "next/link";
 import { CalendarClock, ChevronLeft, ChevronRight, MapPin, MessageCircle, Plus } from "lucide-react";
 import { dinheiro } from "@/lib/sistema/formato";
 import { linkWhatsapp } from "@/lib/sistema/clientes";
-import { STATUS, linkPublico, mensagemConfirmacao, mensagemRetomada, orcamentoVencido, type Ordem } from "@/lib/sistema/ordens";
+import type { SituacaoFollowup } from "@/lib/sistema/followup";
+import { STATUS, mensagemConfirmacao, type Ordem } from "@/lib/sistema/ordens";
 import { Carregando, Chip, ErroApi, SemBanco, Vazio, api } from "../financeiro/comum";
 import { usePessoas } from "../usePessoas";
+import FollowUp from "./FollowUp";
 
 type Aba = "dia" | "orcamentos" | "abertos" | "todos";
+const ORDEM_FOLLOWUP: SituacaoFollowup[] = ["falar", "decidir", "conferir", "aguardar", "marcado", "fora"];
 const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 function inicioDia(d: Date) {
@@ -35,6 +38,7 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba | "ama
   const [ordens, setOrdens] = useState<Ordem[] | null>(null);
   const [contagem, setContagem] = useState<Record<string, number>>({});
   const [erro, setErro] = useState<ErroApi | null>(null);
+  const [rodada, setRodada] = useState(0);
 
   // serviços do dia / em aberto / todos
   useEffect(() => {
@@ -56,16 +60,16 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba | "ama
       .then((j) => {
         if (!ativo) return;
         const lista = j.ordens.filter((o) => aba !== "dia" || o.status !== "cancelado");
-        // orçamentos: quem espera há mais tempo sem ninguém retomar vem primeiro
-        const espera = (o: Ordem) => o.retomada_em ?? o.criado_em;
-        setOrdens(aba === "orcamentos" ? lista.sort((a, b) => espera(a).localeCompare(espera(b))) : lista);
+        // orçamentos: primeiro com quem falar hoje, depois os que precisam de conferência e os próximos dias
+        const chave = (o: Ordem) => `${ORDEM_FOLLOWUP.indexOf(o.followup ?? "fora")}${o.proximo_followup ?? ""}`;
+        setOrdens(aba === "orcamentos" ? lista.sort((a, b) => chave(a).localeCompare(chave(b))) : lista);
         setErro(null);
       })
       .catch((e) => ativo && setErro(e instanceof ErroApi ? e : new ErroApi("Erro inesperado.", 500)));
     return () => {
       ativo = false;
     };
-  }, [aba, dia, tecnico, status]);
+  }, [aba, dia, tecnico, status, rodada]);
 
   // bolinhas da semana (quantos serviços por dia)
   useEffect(() => {
@@ -237,7 +241,10 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba | "ama
                   </p>
                 </div>
               </Link>
-              <Contato o={o} aba={aba} onFeito={(campo) => setOrdens((l) => l && l.map((x) => (x.id === o.id ? { ...x, [campo]: new Date().toISOString() } : x)))} />
+              {aba === "orcamentos" && <FollowUp o={o} onMudou={() => setRodada((n) => n + 1)} />}
+              {aba === "dia" && (
+                <Confirmacao o={o} onFeito={() => setOrdens((l) => l && l.map((x) => (x.id === o.id ? { ...x, confirmacao_enviada_em: new Date().toISOString() } : x)))} />
+              )}
             </li>
           ))}
         </ul>
@@ -246,39 +253,28 @@ export default function Agenda({ abaInicial = "dia" }: { abaInicial?: Aba | "ama
   );
 }
 
-/** Mensagem pronta para o cliente: retomar orçamento parado ou confirmar o serviço marcado para os próximos dias. */
-function Contato({ o, aba, onFeito }: { o: Ordem; aba: Aba; onFeito: (campo: "retomada_em" | "confirmacao_enviada_em") => void }) {
-  const orcamento = aba === "orcamentos" && o.status === "orcamento";
-  const confirmar = aba === "dia" && o.status === "agendado" && o.agendado_para !== null && inicioDia(new Date(o.agendado_para)) > inicioDia(new Date());
-  if (!orcamento && !confirmar) return null;
-
-  const campo = orcamento ? "retomada_em" : "confirmacao_enviada_em";
-  const feito = o[campo];
-  const texto = orcamento ? mensagemRetomada(o, linkPublico(window.location.origin, o.token_publico)) : mensagemConfirmacao(o);
-  const situacao = orcamento
-    ? [`Feito em ${new Date(o.criado_em).toLocaleDateString("pt-BR")}`, orcamentoVencido(o) ? "validade vencida" : null, feito ? `retomado em ${new Date(feito).toLocaleDateString("pt-BR")}` : null]
-        .filter(Boolean)
-        .join(" · ")
-    : feito
-      ? `Confirmação enviada em ${new Date(feito).toLocaleDateString("pt-BR")}`
-      : "Ainda não confirmado com o cliente";
-
+/** Mensagem pronta para confirmar o serviço marcado para os próximos dias. */
+function Confirmacao({ o, onFeito }: { o: Ordem; onFeito: () => void }) {
+  if (o.status !== "agendado" || o.agendado_para === null || inicioDia(new Date(o.agendado_para)) <= inicioDia(new Date())) return null;
+  const feito = o.confirmacao_enviada_em;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-linha px-4 py-2.5">
-      <span className="text-xs text-slate-500">{situacao}</span>
+      <span className="text-xs text-slate-500">
+        {feito ? `Confirmação enviada em ${new Date(feito).toLocaleDateString("pt-BR")}` : "Ainda não confirmado com o cliente"}
+      </span>
       {o.cliente_telefone ? (
         <a
-          href={linkWhatsapp(o.cliente_telefone, texto)}
+          href={linkWhatsapp(o.cliente_telefone, mensagemConfirmacao(o))}
           target="_blank"
           rel="noopener noreferrer"
           onClick={() => {
-            api(`/api/sis/ordens/${o.id}`, { method: "PATCH", keepalive: true, body: JSON.stringify({ acao: orcamento ? "retomada" : "confirmacao" }) })
-              .then(() => onFeito(campo))
+            api(`/api/sis/ordens/${o.id}`, { method: "PATCH", keepalive: true, body: JSON.stringify({ acao: "confirmacao" }) })
+              .then(onFeito)
               .catch(() => {});
           }}
           className="btn-secundario min-h-9"
         >
-          <MessageCircle size={15} className="text-positivo" /> {orcamento ? "Retomar conversa" : feito ? "Confirmar de novo" : "Confirmar com o cliente"}
+          <MessageCircle size={15} className="text-positivo" /> {feito ? "Confirmar de novo" : "Confirmar com o cliente"}
         </a>
       ) : (
         <span className="text-xs text-slate-400">Sem telefone</span>
