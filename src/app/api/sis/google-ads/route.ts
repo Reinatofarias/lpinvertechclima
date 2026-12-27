@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
-import { CHAVE_SENHA_GADS, CONVERSOES, USUARIO_GADS, listarConversoes } from "@/lib/sistema/googleAds";
+import { ARQUIVOS, CHAVE_SENHA_GADS, CONVERSOES, USUARIO_GADS, listarConversoes } from "@/lib/sistema/googleAds";
 
 // GET /api/sis/google-ads → dados para ligar no Google Ads e o que seria enviado hoje (só administrador)
 export async function GET() {
@@ -13,7 +13,7 @@ export async function GET() {
     const [s] = await db<{ valor: string }[]>`select valor from sis_config where chave = ${CHAVE_SENHA_GADS}`;
     const cs = await listarConversoes(db);
     return NextResponse.json({
-      caminho: "/api/publico/google-ads/conversoes.csv",
+      caminhos: { qualificado: `/api/publico/google-ads/${ARQUIVOS.qualificado}`, fechado: `/api/publico/google-ads/${ARQUIVOS.fechado}` },
       usuario: USUARIO_GADS,
       senha: s?.valor ?? null,
       conversoes: CONVERSOES,

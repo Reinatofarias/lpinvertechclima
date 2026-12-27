@@ -6,7 +6,7 @@ import { api } from "../financeiro/comum";
 import { Painel } from "../ui";
 
 interface Dados {
-  caminho: string;
+  caminhos: { qualificado: string; fechado: string };
   usuario: string;
   senha: string | null;
   conversoes: { qualificado: string; fechado: string };
@@ -29,11 +29,10 @@ export default function AjustesGoogleAds() {
   }
   if (!d) return null;
   const linhas: Array<[string, string]> = [
-    ["Endereço (URL)", `${window.location.origin}${d.caminho}`],
+    ["URL qualificado", `${window.location.origin}${d.caminhos.qualificado}`],
+    ["URL fechado", `${window.location.origin}${d.caminhos.fechado}`],
     ["Usuário", d.usuario],
     ["Senha", d.senha ?? ""],
-    ["Conversão 1", d.conversoes.qualificado],
-    ["Conversão 2", d.conversoes.fechado],
   ];
 
   return (
@@ -66,7 +65,7 @@ export default function AjustesGoogleAds() {
             ))}
           </dl>
           <p className="mt-3 text-xs text-slate-500">
-            No Google Ads: crie as duas conversões com esses nomes exatos (tipo importação de cliques) e agende o envio diário por HTTPS com este endereço.
+            No Google Ads, em Ferramentas › Central de dados, conecte HTTPS a cada conversão: &ldquo;{d.conversoes.qualificado}&rdquo; e &ldquo;{d.conversoes.fechado}&rdquo;, cada uma com o endereço dela.
           </p>
           <button onClick={() => ligar(false)} className="btn-fantasma mt-2 px-0 text-sm text-negativo">
             Desligar

@@ -10,6 +10,9 @@ export const USUARIO_GADS = "google-ads";
 export const CHAVE_SENHA_GADS = "gads_csv_senha";
 export const CONVERSOES = { qualificado: "Lead qualificado (sistema)", fechado: "Serviço fechado (sistema)" } as const;
 
+/** Na Central de Dados do Google cada conversão tem a própria conexão, por isso um arquivo para cada. */
+export const ARQUIVOS = { qualificado: "qualificado.csv", fechado: "fechado.csv" } as const;
+
 export interface Conversao {
   gclid: string;
   tipo: keyof typeof CONVERSOES;
@@ -32,7 +35,7 @@ export async function listarConversoes(db: Sql): Promise<Conversao[]> {
           else ls.gclid ~ '^(Cj|EAIaIQ)' end
         and ls.gclid ~ '^[A-Za-z0-9_-]{20,200}$'
     )
-    select gclid, tipo, to_char(quando at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') || '+0000' as quando, valor, ordem from (
+    select gclid, tipo, to_char(quando at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as quando, valor, ordem from (
       select q.gclid, 'qualificado' as tipo, min(a.criado_em) as quando, null::float8 as valor, 'LEAD-' || q.id as ordem
       from cliques q join crm_atividades a on a.cliente_id = q.cliente_id and a.criado_em >= q.de and a.criado_em < q.ate
         and a.para_etapa in ('qualificado','orcamento','ganho')
