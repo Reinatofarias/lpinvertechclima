@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, CheckCircle2, ChevronRight, FileText, MapPin, MessageCircle, Plus } from "lucide-react";
-import { dinheiro } from "@/lib/sistema/formato";
+import { dataBR, dinheiro } from "@/lib/sistema/formato";
 import { linkWhatsapp } from "@/lib/sistema/clientes";
 import { MARCA } from "@/lib/sistema/marca";
 import { STATUS, type StatusOrdem } from "@/lib/sistema/ordens";
@@ -38,6 +38,7 @@ interface DadosPainel {
   fila: ItemFila[];
   mes: { entradas: number; saidas: number; a_pagar: number; a_receber: number } | null;
   caixinhas: number | null;
+  limpezas: Array<{ id: number; nome: string; ultima: string; proxima: string; na_hora: boolean; total: number }>;
   leads: Array<{ id: number; nome: string; telefone: string | null; origem: string | null; criado_em: string }>;
 }
 
@@ -203,6 +204,38 @@ export default function Inicio() {
             )}
           </Link>
           )}
+
+          {/* Limpezas: quem lembrar agora e quem vem aí */}
+          <Painel
+            titulo="Lembretes de limpeza"
+            descricao={p.limpezas.length ? "Quem já foi atendido e a data de chamar de novo" : undefined}
+            acao={<VerTudo href="/sistema/manutencoes">{p.limpezas.length ? `Ver todos (${p.limpezas[0].total})` : "Lembretes"}</VerTudo>}
+            semPadding
+          >
+            {p.limpezas.length === 0 ? (
+              <p className="px-5 py-6 text-sm text-slate-500">Quando uma limpeza for concluída, o cliente aparece aqui sozinho.</p>
+            ) : (
+              <ul>
+                {p.limpezas.map((l) => (
+                  <li key={l.id} className="linha-lista">
+                    <Link href={`/sistema/clientes/${l.id}`} className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-tinta">{l.nome}</p>
+                      <p className="truncate text-xs text-slate-500">Último serviço em {dataBR(l.ultima)}</p>
+                    </Link>
+                    {l.na_hora ? (
+                      <Link href="/sistema/manutencoes" className="btn-secundario min-h-9 shrink-0">
+                        <MessageCircle size={16} className="text-positivo" /> Lembrar
+                      </Link>
+                    ) : (
+                      <span className="shrink-0 text-xs text-slate-500">
+                        lembrar em <b className="font-semibold text-slate-700">{dataBR(l.proxima)}</b>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Painel>
 
           {/* Últimos leads */}
           <Painel titulo="Últimos contatos pelo site" acao={<VerTudo href="/sistema/clientes?status=lead">Leads</VerTudo>} semPadding>

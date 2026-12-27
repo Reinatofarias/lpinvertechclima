@@ -1,5 +1,8 @@
 // Tipos e utilidades de clientes, equipamentos e leads (seguro no navegador).
 
+/** De quantos em quantos meses lembrar o cliente da limpeza, se ninguém mudar no aparelho. */
+export const INTERVALO_PADRAO = 3;
+
 export const soDigitos = (s: string) => s.replace(/\D/g, "");
 
 /** Nome legível da origem a partir das UTMs / gclid. */
@@ -94,7 +97,7 @@ export function proximaManutencao(e: Pick<Equipamento, "ultima_manutencao" | "in
   const base = e.ultima_manutencao ?? e.instalado_em;
   if (!base) return null;
   const [y, m, d] = base.split("-").map(Number);
-  const dt = new Date(y, m - 1 + (e.intervalo_meses || 6), Math.min(d, 28));
+  const dt = new Date(y, m - 1 + (e.intervalo_meses || INTERVALO_PADRAO), Math.min(d, 28));
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 }
 

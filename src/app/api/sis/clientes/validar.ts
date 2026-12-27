@@ -1,5 +1,5 @@
 import "server-only";
-import { soDigitos } from "@/lib/sistema/clientes";
+import { INTERVALO_PADRAO, soDigitos } from "@/lib/sistema/clientes";
 
 const txt = (x: unknown, max = 200) => {
   const s = typeof x === "string" ? x.trim().slice(0, max) : "";
@@ -38,7 +38,7 @@ export function validarEquipamento(b: Record<string, unknown>) {
     return x === "" || x === null || x === undefined || !Number.isFinite(n) ? null : Math.round(n);
   };
   const data = (x: unknown) => (typeof x === "string" && reData.test(x) ? x : null);
-  const intervalo = Math.min(Math.max(int(b.intervalo_meses) ?? 6, 1), 36);
+  const intervalo = Math.min(Math.max(int(b.intervalo_meses) ?? INTERVALO_PADRAO, 1), 36);
   return {
     ok: true as const,
     v: {

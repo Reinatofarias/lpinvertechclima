@@ -3,7 +3,7 @@
 import { useSessao } from "../sessao";
 import { useState } from "react";
 import { Loader2, Trash2 } from "lucide-react";
-import { BTUS, TIPOS_EQUIPAMENTO, type Equipamento } from "@/lib/sistema/clientes";
+import { BTUS, INTERVALO_PADRAO, TIPOS_EQUIPAMENTO, type Equipamento } from "@/lib/sistema/clientes";
 import { Chip, Modal, api } from "../financeiro/comum";
 
 const MARCAS = ["LG", "Samsung", "Midea", "Gree", "Elgin", "Daikin", "Fujitsu", "Carrier", "Springer", "Consul", "Philco", "Agratto", "Electrolux", "TCL", "Komeco"];
@@ -30,7 +30,7 @@ export default function FormEquipamento({
     numero_serie: equipamento?.numero_serie ?? "",
     instalado_em: equipamento?.instalado_em ?? "",
     ultima_manutencao: equipamento?.ultima_manutencao ?? "",
-    intervalo_meses: String(equipamento?.intervalo_meses ?? 6),
+    intervalo_meses: String(equipamento?.intervalo_meses ?? INTERVALO_PADRAO),
     observacao: equipamento?.observacao ?? "",
     quantidade: "1",
   }));

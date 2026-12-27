@@ -364,6 +364,13 @@ export async function criarEstruturaServicos(db: Sql) {
   // Lembretes de limpeza: aparelho criado sozinho quando o cliente não tem nenhum cadastrado
   await db`alter table equipamentos add column if not exists automatico boolean not null default false`;
   await incluirAtendidos(db);
+  // Lembrete a cada 3 meses (antes o padrão era 6). A troca dos já cadastrados roda uma vez só.
+  await db`alter table equipamentos alter column intervalo_meses set default 3`;
+  await db`
+    with primeira as (
+      insert into sis_config (chave, valor) values ('lembrete_3_meses', '1') on conflict do nothing returning chave
+    )
+    update equipamentos set intervalo_meses = 3 where intervalo_meses = 6 and exists (select 1 from primeira)`;
 
   // De quem é o celular que recebe avisos (0 = login principal; vazio = ainda não identificado)
   await db`alter table push_inscricoes add column if not exists usuario_id integer`;

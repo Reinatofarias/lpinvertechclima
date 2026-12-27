@@ -94,6 +94,20 @@ export async function GET() {
       where etapa in ('novo','contato','qualificado','orcamento') or (etapa is null and status = 'lead')
       order by coalesce(ciclo_em, criado_em) desc limit 5`;
 
+    // próximas limpezas a lembrar: vencidas primeiro, depois as que vêm aí
+    const limpezas = await db`
+      with d as (select (now() at time zone 'America/Araguaina')::date as hoje),
+      p as (
+        select e.cliente_id, min((coalesce(e.ultima_manutencao, e.instalado_em) + make_interval(months => e.intervalo_meses))::date) as prox,
+          max(coalesce(e.ultima_manutencao, e.instalado_em)) as ultima,
+          bool_and(e.lembrete_enviado_em is not null and e.lembrete_enviado_em >= d.hoje - 15) as avisado
+        from equipamentos e, d where e.ativo and coalesce(e.ultima_manutencao, e.instalado_em) is not null group by e.cliente_id
+      )
+      select c.id, c.nome, to_char(p.ultima, 'YYYY-MM-DD') as ultima, to_char(p.prox, 'YYYY-MM-DD') as proxima,
+        p.prox <= d.hoje + 7 as na_hora, count(*) over ()::int as total
+      from p join clientes c on c.id = p.cliente_id, d
+      where c.status <> 'perdido' and not p.avisado order by p.prox, c.nome limit 5`;
+
     const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
     const s = (n: number, um: string, varios: string) => (n === 1 ? um : varios);
     const fila = [
@@ -221,8 +235,8 @@ export async function GET() {
       // técnico não vê pendências de dinheiro
       .filter((x) => !tecnico || !["pagar", "receber", "visitas", "contratosfim"].includes(x.id));
 
-    if (tecnico) return NextResponse.json({ hoje, fila, mes: null, caixinhas: null, leads });
-    return NextResponse.json({ hoje, fila, mes, caixinhas: cx.total, leads });
+    if (tecnico) return NextResponse.json({ hoje, fila, mes: null, caixinhas: null, leads, limpezas });
+    return NextResponse.json({ hoje, fila, mes, caixinhas: cx.total, leads, limpezas });
   } catch (e) {
     return erroBanco(e);
   }
