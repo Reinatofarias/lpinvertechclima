@@ -13,6 +13,9 @@ export interface Aviso {
   tag?: string;
 }
 
+/** Espera máxima, em ms, sem resposta do servidor de notificações de um celular. */
+const LIMITE_ENVIO = 5000;
+
 let configurado: boolean | null = null;
 export function pushConfigurado() {
   if (configurado !== null) return configurado;
@@ -49,7 +52,11 @@ export async function enviarAviso(db: Sql, aviso: Aviso, para: Destino = {}): Pr
   await Promise.all(
     inscricoes.map(async (s) => {
       try {
-        await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, corpo, { TTL: 60 * 60 * 12, urgency: "normal" });
+        await sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, corpo, {
+          TTL: 60 * 60 * 12,
+          urgency: "normal",
+          timeout: LIMITE_ENVIO, // sem isso, um celular cujo servidor não responde prende a função por 300 segundos
+        });
         ok++;
         await db`update push_inscricoes set ultimo_envio = now() where id = ${s.id}`;
       } catch (e) {
