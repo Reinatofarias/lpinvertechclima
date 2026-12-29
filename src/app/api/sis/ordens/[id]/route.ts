@@ -6,7 +6,6 @@ import { avancarAte, moverEtapa, recuarSeNaoFechou } from "@/lib/sistema/crmServ
 import { erroBanco, exigirSessao, exigirSessaoCom } from "@/lib/sistema/api";
 import { acertarAutomatico } from "@/lib/sistema/limpezas";
 import { avisarTecnicos } from "@/lib/sistema/avisosTecnico";
-import { partesValidas } from "@/lib/sistema/tecnicos";
 import { lerTecnicos, salvarTecnicos } from "@/lib/sistema/tecnicosServidor";
 import { assinarRecibo, carregarOrdem, semDinheiroInterno, validarOrdem } from "@/lib/sistema/ordensServidor";
 import { TOTAL_PASSOS, esperaDepois } from "@/lib/sistema/followup";
@@ -201,14 +200,10 @@ export async function PATCH(request: Request, ctx: Ctx) {
       }
       case "tecnicos": {
         const lista = lerTecnicos(b) ?? [];
-        const comPartes = lista.some((t) => t.parte !== undefined && t.parte !== null);
-        if (s.sessao.papel !== "admin" && (comPartes || o.status === "concluido")) {
-          return NextResponse.json({ erro: "Só o administrador muda a divisão ou os técnicos de um serviço concluído." }, { status: 403 });
+        if (s.sessao.papel !== "admin" && o.status === "concluido") {
+          return NextResponse.json({ erro: "Só o administrador muda os técnicos de um serviço concluído." }, { status: 403 });
         }
         if (o.status === "cancelado") return erro("Esse serviço foi cancelado.");
-        if (!partesValidas(lista.map((t) => t.parte ?? null))) {
-          return NextResponse.json({ erro: "A divisão entre os técnicos precisa somar 100%." }, { status: 400 });
-        }
         const novos = await db.begin((tx) => salvarTecnicos(tx, id, lista));
         after(() => avisarTecnicos(db, id, { novos, remarcado: false, autor: s.sessao.pessoaId }).catch(() => 0));
         break;

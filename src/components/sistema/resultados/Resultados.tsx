@@ -111,8 +111,8 @@ export default function Resultados() {
 
           <Tabela
             titulo="Por técnico"
-            explicacao="Serviço feito em equipe entra na conta de cada um, e o valor é dividido entre eles. Para trocar os técnicos ou a divisão, abra o serviço na lista abaixo."
-            cab={["Técnico", "Serviços", "Em equipe", "Valor dele", "Comissão"]}
+            explicacao="Serviço feito em equipe entra na conta de cada um, com o valor cheio. A comissão é a porcentagem de cada um sobre esse valor. Para trocar os técnicos, abra o serviço na lista abaixo."
+            cab={["Técnico", "Serviços", "Em equipe", "Valor dos serviços", "Comissão"]}
             linhas={d.porTecnico.map((t) => [t.nome, String(t.qtd), String(t.em_equipe), dinheiro(t.total), dinheiro(t.comissao)])}
           />
 

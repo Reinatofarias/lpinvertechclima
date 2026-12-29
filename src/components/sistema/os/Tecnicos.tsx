@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Loader2, Pencil, Plus, Users } from "lucide-react";
 import { dinheiro } from "@/lib/sistema/formato";
 import type { Ordem } from "@/lib/sistema/ordens";
-import { dividirValor, partesValidas } from "@/lib/sistema/tecnicos";
 import { Chip, Modal, api } from "../financeiro/comum";
 import { useSessao } from "../sessao";
 import type { usePessoas } from "../usePessoas";
@@ -139,13 +138,12 @@ export function AvisoConflito({ data, hora, tecnicos, ignorar }: { data: string;
   );
 }
 
-/** Quem fez o serviço, a parte de cada um e a comissão. */
+/** Quem faz o serviço e a comissão de cada um, sobre o valor cheio. */
 export function CartaoTecnicos({ ordem, pessoas, onMudou }: { ordem: Ordem; pessoas: PessoaLista; onMudou: () => void }) {
   const { admin } = useSessao();
   const [aberto, setAberto] = useState(false);
   const concluido = ordem.status === "concluido";
   const pode = ordem.status !== "cancelado" && (admin || !concluido);
-  const partes = dividirValor(ordem.valor_total, ordem.tecnicos.map((t) => t.parte_pct));
 
   return (
     <div className="cartao p-4 sm:p-5">
@@ -163,20 +161,13 @@ export function CartaoTecnicos({ ordem, pessoas, onMudou }: { ordem: Ordem; pess
         <p className="mt-1 text-sm text-slate-500">Ninguém escolhido ainda.</p>
       ) : (
         <ul className="mt-2 divide-y divide-slate-100 text-sm">
-          {ordem.tecnicos.map((t, i) => (
+          {ordem.tecnicos.map((t) => (
             <li key={t.id} className="flex items-center justify-between gap-3 py-2">
               <span className="font-medium text-slate-800">{t.nome}</span>
-              {admin && (
-                <span className="text-right text-slate-600">
-                  <span className="valor font-medium text-tinta">{dinheiro(concluido ? (t.valor_parte ?? 0) : partes[i])}</span>
-                  {ordem.tecnicos.length > 1 && (
-                    <span className="text-xs text-slate-500"> · {t.parte_pct === null ? "por igual" : `${String(t.parte_pct).replace(".", ",")}%`}</span>
-                  )}
-                  {concluido && (t.comissao_pct ?? 0) > 0 && (
-                    <span className="block text-xs text-slate-500">
-                      comissão {dinheiro(t.comissao_valor ?? 0)} ({String(t.comissao_pct).replace(".", ",")}%)
-                    </span>
-                  )}
+              {admin && concluido && (t.comissao_pct ?? 0) > 0 && (
+                <span className="text-right text-xs text-slate-500">
+                  comissão <span className="valor text-sm font-medium text-tinta">{dinheiro(t.comissao_valor ?? 0)}</span> (
+                  {String(t.comissao_pct).replace(".", ",")}% do serviço)
                 </span>
               )}
             </li>
@@ -198,44 +189,17 @@ export function CartaoTecnicos({ ordem, pessoas, onMudou }: { ordem: Ordem; pess
   );
 }
 
-const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(",", ".")));
-
 function ModalTecnicos({ ordem, pessoas, onFechar, onSalvo }: { ordem: Ordem; pessoas: PessoaLista; onFechar: () => void; onSalvo: () => void }) {
   const { admin } = useSessao();
   const [ids, setIds] = useState(ordem.tecnicos.map((t) => t.id));
-  const [igual, setIgual] = useState(ordem.tecnicos.every((t) => t.parte_pct === null));
-  const [pcts, setPcts] = useState<Record<number, string>>(() =>
-    Object.fromEntries(ordem.tecnicos.filter((t) => t.parte_pct !== null).map((t) => [t.id, String(t.parte_pct).replace(".", ",")])),
-  );
-  const [nomes, setNomes] = useState<Record<number, string>>({});
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
 
-  const partes = ids.map((i) => (igual || ids.length < 2 ? null : num(pcts[i] ?? "")));
-  const valido = partesValidas(partes);
-  const valores = valido ? dividirValor(ordem.valor_total, partes) : [];
-  const nome = (i: number) => pessoas.find((p) => p.id === i)?.nome ?? ordem.tecnicos.find((t) => t.id === i)?.nome ?? nomes[i] ?? "Novo técnico";
-
-  // técnico cadastrado agora ainda não está na lista de pessoas: busca o nome
-  useEffect(() => {
-    if (!ids.some((i) => !pessoas.some((p) => p.id === i))) return;
-    let ativo = true;
-    api<{ pessoas: Array<{ id: number; nome: string }> }>("/api/fin/cadastros")
-      .then((j) => ativo && setNomes(Object.fromEntries(j.pessoas.map((p) => [p.id, p.nome]))))
-      .catch(() => {});
-    return () => {
-      ativo = false;
-    };
-  }, [ids, pessoas]);
-
   async function salvar() {
     setErro("");
-    if (!valido) return setErro("As partes precisam somar 100%.");
     setSalvando(true);
     try {
-      // o técnico só escolhe quem vai; a divisão é do administrador
-      const corpo = admin ? { tecnicos: ids.map((id, i) => ({ id, parte: partes[i] })) } : { tecnico_ids: ids };
-      await api(`/api/sis/ordens/${ordem.id}`, { method: "PATCH", body: JSON.stringify({ acao: "tecnicos", ...corpo }) });
+      await api(`/api/sis/ordens/${ordem.id}`, { method: "PATCH", body: JSON.stringify({ acao: "tecnicos", tecnico_ids: ids }) });
       onSalvo();
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Erro ao salvar.");
@@ -247,41 +211,8 @@ function ModalTecnicos({ ordem, pessoas, onFechar, onSalvo }: { ordem: Ordem; pe
     <Modal titulo="Técnicos do serviço" onFechar={onFechar} largura="max-w-md">
       <div className="space-y-4">
         <SeletorTecnicos pessoas={pessoas} valor={ids} onChange={setIds} />
-        {admin && ids.length > 1 && (
-          <div>
-            <span className="rotulo">Como dividir {dinheiro(ordem.valor_total)}</span>
-            <div className="flex flex-wrap gap-2">
-              <Chip ativo={igual} onClick={() => setIgual(true)}>
-                Por igual
-              </Chip>
-              <Chip ativo={!igual} onClick={() => setIgual(false)}>
-                Escolher a parte de cada um
-              </Chip>
-            </div>
-            <ul className="mt-3 space-y-2">
-              {ids.map((i, k) => (
-                <li key={i} className="flex items-center gap-3 text-sm">
-                  <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{nome(i)}</span>
-                  {!igual && (
-                    <span className="flex items-center gap-1 text-slate-500">
-                      <input
-                        className="campo w-20 py-1.5 text-center"
-                        inputMode="decimal"
-                        aria-label={`Parte de ${nome(i)} em %`}
-                        value={pcts[i] ?? ""}
-                        onChange={(e) => setPcts((x) => ({ ...x, [i]: e.target.value }))}
-                      />
-                      %
-                    </span>
-                  )}
-                  <span className="valor w-24 text-right text-tinta">{valido ? dinheiro(valores[k]) : "—"}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
         {admin && ordem.status === "concluido" && (
-          <p className="text-xs text-slate-500">Este serviço já foi concluído: ao salvar, o valor e a comissão de cada um são refeitos em Resultados.</p>
+          <p className="text-xs text-slate-500">Este serviço já foi concluído: ao salvar, a comissão de cada um é refeita em Resultados.</p>
         )}
         {erro && <p className="text-sm text-negativo">{erro}</p>}
         <button onClick={salvar} disabled={salvando} className="btn-primario min-h-12 w-full">

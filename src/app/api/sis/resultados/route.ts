@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     const porTecnico = await db`
       select coalesce(p.nome, 'Sem técnico') as nome, count(*)::int as qtd,
         count(*) filter (where (select count(*) from ordem_tecnicos x where x.ordem_id = o.id) > 1)::int as em_equipe,
-        sum(case when t.pessoa_id is null then o.valor_total else t.valor_parte end)::float8 as total,
+        sum(o.valor_total)::float8 as total,
         coalesce(sum(t.comissao_valor), 0)::float8 as comissao
       from ordens o left join ordem_tecnicos t on t.ordem_id = o.id left join fin_pessoas p on p.id = t.pessoa_id
       where o.status = 'concluido' and ${periodo}

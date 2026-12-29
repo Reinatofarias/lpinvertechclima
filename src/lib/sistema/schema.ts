@@ -1,6 +1,7 @@
 import "server-only";
 import type postgres from "postgres";
 import { incluirAtendidos } from "./limpezas";
+import { calcularComissoes } from "./tecnicosServidor";
 
 // ============================================
 // Estrutura do sistema de serviços (clientes, OS, PMOC, estoque…)
@@ -335,6 +336,17 @@ export async function criarEstruturaServicos(db: Sql) {
     from ordens o where o.tecnico_id is not null
       and not exists (select 1 from ordem_tecnicos t where t.ordem_id = o.id)
     on conflict do nothing`;
+
+  // A comissão passou a ser sobre o valor cheio do serviço (antes dividia entre os técnicos). Refaz os já concluídos, uma vez só.
+  await db.begin(async (tx) => {
+    const [primeira] = await tx`
+      insert into sis_config (chave, valor) values ('comissao_valor_cheio', '1') on conflict do nothing returning chave`;
+    if (!primeira) return;
+    const equipe = await tx<{ ordem_id: number }[]>`
+      select t.ordem_id from ordem_tecnicos t join ordens o on o.id = t.ordem_id
+      where o.status = 'concluido' group by 1 having count(*) > 1`;
+    for (const e of equipe) await calcularComissoes(tx, e.ordem_id);
+  });
 
   // Contato com o cliente: confirmação da véspera e retomada de orçamento parado
   await db`alter table ordens add column if not exists confirmacao_enviada_em timestamptz`;

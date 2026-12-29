@@ -5,7 +5,6 @@ import type postgres from "postgres";
 import { totalItens, type ItemOrdem, type Ordem, type OrdemPublica, type ChecklistItem } from "./ordens";
 import { nomeEquipamento } from "./clientes";
 import { lerTecnicos, nomesTecnicos, temTecnico } from "./tecnicosServidor";
-import { partesValidas } from "./tecnicos";
 import { limparMateriais, type MaterialOrdem, type MaterialVisto } from "./materiais";
 
 type Sql = ReturnType<typeof postgres>;
@@ -39,9 +38,6 @@ export function validarOrdem(b: Record<string, unknown>) {
     .filter((n) => Number.isInteger(n) && n > 0)
     .slice(0, 50);
   const tecnicos = lerTecnicos(b);
-  if (tecnicos && !partesValidas(tecnicos.map((t) => t.parte ?? null))) {
-    return { ok: false as const, erro: "A divisão entre os técnicos precisa somar 100%." };
-  }
   const ag = typeof b.agendado_para === "string" && b.agendado_para ? new Date(b.agendado_para) : null;
   const agendado_para = ag && !isNaN(ag.getTime()) ? ag.toISOString() : null;
   const checklist: ChecklistItem[] = (Array.isArray(b.checklist) ? b.checklist : [])
@@ -82,8 +78,8 @@ const SELECT = (db: Sql) => db`
     o.estoque_baixado_em, o.criado_em, o.contrato_id,
     o.confirmacao_enviada_em, o.retomada_em, o.retomadas, o.enviado_em, o.visto_em, o.motivo_perda,
     ${situacaoFollowup(db)} as followup, to_char(${proximoFollowup(db)}, 'YYYY-MM-DD') as proximo_followup,
-    coalesce((select jsonb_agg(jsonb_build_object('id', t.pessoa_id, 'nome', p.nome, 'parte_pct', t.parte_pct,
-        'comissao_pct', t.comissao_pct, 'valor_parte', t.valor_parte, 'comissao_valor', t.comissao_valor)
+    coalesce((select jsonb_agg(jsonb_build_object('id', t.pessoa_id, 'nome', p.nome,
+        'comissao_pct', t.comissao_pct, 'comissao_valor', t.comissao_valor)
         order by t.posicao, t.pessoa_id)
       from ordem_tecnicos t join fin_pessoas p on p.id = t.pessoa_id where t.ordem_id = o.id), '[]'::jsonb) as tecnicos
   from ordens o
@@ -124,13 +120,13 @@ export async function carregarOrdem(db: Sql, onde: { id?: number; token?: string
   return { ...o, recibo_assinatura, fotos, equipamentos, materiais };
 }
 
-/** O técnico não recebe comissão, divisão nem custo dos outros. */
+/** O técnico não recebe comissão nem custo. */
 export function semDinheiroInterno<T extends Ordem>(o: T): T {
   return {
     ...o,
     comissao_valor: 0,
     custo_material: 0,
-    tecnicos: o.tecnicos.map((t) => ({ id: t.id, nome: t.nome, parte_pct: null })),
+    tecnicos: o.tecnicos.map((t) => ({ id: t.id, nome: t.nome })),
   };
 }
 

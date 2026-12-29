@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     // CRM: lead com orçamento feito
     await avancarAte(db, v.cliente_id, aprovado ? "ganho" : "orcamento", aprovado ? "Serviço criado já aprovado" : "Orçamento criado");
     after(() =>
-      avisarTecnicos(db, row.id, { novos: (v.tecnicos ?? []).map((t) => t.id), remarcado: false, autor: s.sessao.pessoaId }).catch(() => 0),
+      avisarTecnicos(db, row.id, { novos: v.tecnicos ?? [], remarcado: false, autor: s.sessao.pessoaId }).catch(() => 0),
     );
     return NextResponse.json({ ok: true, id: row.id, token: row.token_publico, avisos });
   } catch (e) {
