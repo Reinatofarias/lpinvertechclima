@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { banco } from "@/lib/sistema/db";
-import { nomesTecnicos } from "@/lib/sistema/tecnicosServidor";
+import { diaServico, nomesTecnicos } from "@/lib/sistema/tecnicosServidor";
 import { erroBanco, exigirSessao } from "@/lib/sistema/api";
 
 const reData = /^\d{4}-\d{2}-\d{2}$/;
@@ -15,9 +15,7 @@ export async function GET(request: Request) {
   try {
     const db = await banco();
     // datas no fuso de Palmas
-    // o serviço conta no dia informado ao concluir (o mesmo do Financeiro), não no dia em que foi registrado no sistema
-    const dia = db`coalesce((select l.data from fin_lancamentos l where l.id = o.lancamento_id),
-      (o.concluido_em at time zone 'America/Araguaina')::date)`;
+    const dia = diaServico(db);
     const periodo = db`${dia} between ${de}::date and ${ate}::date`;
 
     const [resumo] = await db`

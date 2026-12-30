@@ -1,8 +1,9 @@
 import "server-only";
 import type postgres from "postgres";
 import type { AcertoTecnico } from "./acertos";
+import { diaServico } from "./tecnicosServidor";
 
-// Conta de cada técnico: comissão dos serviços concluídos menos os vales e o que já foi pago.
+// Conta de cada pessoa da equipe: comissão dos serviços concluídos e salários, menos os vales e o que já foi pago.
 type Sql = postgres.Sql;
 
 const reData = /^\d{4}-\d{2}-\d{2}$/;
@@ -16,20 +17,41 @@ const itens = (db: Sql | postgres.TransactionSql) => db`
 export async function lerAcertos(db: Sql, pessoaId?: number): Promise<AcertoTecnico[]> {
   return db<AcertoTecnico[]>`
     with itens as (${itens(db)}),
+    atual as (select date_trunc('month', now() at time zone 'America/Araguaina')::date as mes),
+    faixas as (
+      select r.pessoa_id, r.desde, r.salario, r.comissao_geral_pct,
+        lead(r.desde) over (partition by r.pessoa_id order by r.desde) as ate
+      from pessoa_remuneracao r, atual where r.desde <= atual.mes
+    ),
+    salarios as (
+      select f.pessoa_id, sum(f.salario) as total, count(*) filter (where f.salario > 0)::int as meses
+      from faixas f, atual, generate_series(f.desde, coalesce(f.ate - interval '1 month', atual.mes), interval '1 month') g group by 1
+    ),
     comissoes as (
-      select t.pessoa_id, sum(t.comissao_valor) as total
-      from ordem_tecnicos t join ordens o on o.id = t.ordem_id where o.status = 'concluido' group by 1
+      select pessoa_id, sum(valor) as total from (
+        select t.pessoa_id, t.comissao_valor as valor
+        from ordem_tecnicos t join ordens o on o.id = t.ordem_id where o.status = 'concluido'
+        union all
+        select f.pessoa_id, round(o.valor_total * f.comissao_geral_pct / 100, 2)
+        from faixas f join ordens o on o.status = 'concluido' and ${diaServico(db)} >= f.desde and (f.ate is null or ${diaServico(db)} < f.ate)
+        where f.comissao_geral_pct > 0
+      ) x group by 1
     ),
     contas as (
-      select p.id, p.nome, p.comissao_pct, coalesce(c.total, 0) as comissao,
+      select p.id, p.nome, p.cargo, p.tecnico, p.comissao_pct, coalesce(c.total, 0) as comissao,
+        coalesce(s.total, 0) as salarios, coalesce(s.meses, 0) as meses,
+        coalesce(h.salario, 0) as salario, coalesce(h.comissao_geral_pct, 0) as comissao_geral_pct,
         coalesce((select sum(i.valor) from itens i where i.pessoa_id = p.id and i.tipo = 'vale'), 0) as vales,
         coalesce((select sum(i.valor) from itens i where i.pessoa_id = p.id and i.tipo = 'pagamento'), 0) as pago
       from fin_pessoas p left join comissoes c on c.pessoa_id = p.id
-      where (c.total > 0 or exists (select 1 from itens i where i.pessoa_id = p.id))
+        left join salarios s on s.pessoa_id = p.id
+        left join faixas h on h.pessoa_id = p.id and h.ate is null
+      where (c.total > 0 or s.total > 0 or h.comissao_geral_pct > 0 or exists (select 1 from itens i where i.pessoa_id = p.id))
         ${pessoaId ? db`and p.id = ${pessoaId}` : db``}
     )
-    select k.id, k.nome, k.comissao_pct::float8 as comissao_pct, k.comissao::float8 as comissao, k.vales::float8 as vales,
-      k.pago::float8 as pago, (k.comissao - k.vales - k.pago)::float8 as falta,
+    select k.id, k.nome, k.cargo, k.tecnico, k.comissao_pct::float8 as comissao_pct, k.salario::float8 as salario,
+      k.comissao_geral_pct::float8 as comissao_geral_pct, k.salarios::float8 as salarios, k.meses, k.comissao::float8 as comissao, k.vales::float8 as vales,
+      k.pago::float8 as pago, (k.comissao + k.salarios - k.vales - k.pago)::float8 as falta,
       coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'tipo', i.tipo, 'valor', i.valor, 'data', to_char(i.data, 'YYYY-MM-DD'),
           'descricao', i.descricao, 'no_financeiro', i.no_financeiro) order by i.data desc, i.id desc)
         from itens i where i.pessoa_id = k.id), '[]'::jsonb) as itens,
@@ -77,12 +99,12 @@ export async function criarAcerto(db: Sql, b: Record<string, unknown>): Promise<
       const quem = Number(b.lancado_por_id) || null;
       if (!quem) return "Toque em quem está registrando.";
       const forma = typeof b.forma_pagamento === "string" ? b.forma_pagamento.slice(0, 40) : null;
-      const titulo = `${tipo === "vale" ? "Vale" : "Pagamento de comissão"} · ${p.nome}${descricao ? ` · ${descricao}` : ""}`;
+      const titulo = `${tipo === "vale" ? "Vale" : "Pagamento"} · ${p.nome}${descricao ? ` · ${descricao}` : ""}`;
       const [l] = await tx<{ id: number }[]>`
         insert into fin_lancamentos (tipo, descricao, valor, data, status, centro, categoria_id, forma_pagamento, lancado_por_id, observacao)
         values ('despesa', ${titulo}, ${valor}, ${data}::date, 'pago', 'empresa',
           (select id from fin_categorias where tipo = 'despesa' and nome ilike 'Funcionários%' order by id limit 1),
-          ${forma}, ${quem}, 'Lançado pelo acerto de comissão em Resultados')
+          ${forma}, ${quem}, 'Lançado pelo acerto da equipe em Resultados')
         returning id`;
       lancamentoId = l.id;
     }

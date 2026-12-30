@@ -17,6 +17,10 @@ export const nomesTecnicos = (db: Sql) => db`(
   select string_agg(tp.nome, ' e ' order by ot.posicao, ot.pessoa_id)
   from ordem_tecnicos ot join fin_pessoas tp on tp.id = ot.pessoa_id where ot.ordem_id = o.id)`;
 
+/** Dia em que o serviço "o" conta: o informado ao concluir (o mesmo do Financeiro), não o do registro no sistema. */
+export const diaServico = (db: Sql) => db`coalesce((select fl.data from fin_lancamentos fl where fl.id = o.lancamento_id),
+  (o.concluido_em at time zone 'America/Araguaina')::date)`;
+
 /** A OS "o" é de algum destes técnicos? */
 export const temTecnico = (db: Sql, pessoaId: number) => db`exists (
   select 1 from ordem_tecnicos ot where ot.ordem_id = o.id and ot.pessoa_id = ${pessoaId})`;

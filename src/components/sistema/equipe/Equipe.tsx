@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, KeyRound, Loader2, Plus, ShieldCheck, Star, UserPlus, Users, Wrench } from "lucide-react";
+import { Check, KeyRound, Loader2, ShieldCheck, Star, UserPlus, Users, Wrench } from "lucide-react";
 import { GOOGLE_REVIEWS_URL } from "@/lib/constants";
 import { MARCA } from "@/lib/sistema/marca";
 import type { Pessoa } from "@/lib/sistema/tipos";
-import { Carregando, Chip, Modal, api } from "../financeiro/comum";
+import { Carregando, Modal, api } from "../financeiro/comum";
 import AjustesPix from "./AjustesPix";
+import EquipePagamento from "./EquipePagamento";
 import AjustesGoogleAds from "./AjustesGoogleAds";
 import InstalarApp from "../InstalarApp";
 import Notificacoes from "../Notificacoes";
@@ -29,8 +30,8 @@ interface Usuario {
 
 type Aba = "acessos" | "equipe" | "geral";
 
-export default function Equipe() {
-  const [aba, setAba] = useState<Aba>("acessos");
+export default function Equipe({ abaInicial = "acessos" }: { abaInicial?: Aba }) {
+  const [aba, setAba] = useState<Aba>(abaInicial);
   const [pessoas, setPessoas] = useState<Membro[] | null>(null);
   const [rodada, setRodada] = useState(0);
   const recarregar = useCallback(() => setRodada((r) => r + 1), []);
@@ -45,14 +46,14 @@ export default function Equipe() {
       <Abas
         abas={[
           { id: "acessos", nome: "Acessos ao sistema", icone: KeyRound },
-          { id: "equipe", nome: "Equipe e comissão", icone: Users },
+          { id: "equipe", nome: "Equipe e pagamento", icone: Users },
           { id: "geral", nome: "Geral", icone: Wrench },
         ]}
         ativa={aba}
         onChange={setAba}
       />
       {aba === "acessos" && <Acessos pessoas={pessoas ?? []} />}
-      {aba === "equipe" && <EquipeComissao pessoas={pessoas} recarregar={recarregar} />}
+      {aba === "equipe" && <EquipePagamento onMudou={recarregar} />}
       {aba === "geral" && <Geral />}
     </div>
   );
@@ -325,89 +326,6 @@ function FormUsuario({
         )}
       </form>
     </Modal>
-  );
-}
-
-// ---------------- Equipe e comissão ----------------
-
-function EquipeComissao({ pessoas, recarregar }: { pessoas: Membro[] | null; recarregar: () => void }) {
-  const [novo, setNovo] = useState("");
-
-  async function adicionar(e: React.FormEvent) {
-    e.preventDefault();
-    if (!novo.trim()) return;
-    await api("/api/fin/cadastros", { method: "POST", body: JSON.stringify({ entidade: "pessoa", nome: novo }) });
-    setNovo("");
-    recarregar();
-  }
-
-  return (
-    <Painel
-      titulo="Equipe"
-      descricao="Quem lança no sistema e quem faz os serviços. A comissão de cada um é calculada sobre a parte dele em cada serviço concluído."
-      semPadding
-    >
-      {!pessoas ? (
-        <Carregando />
-      ) : (
-        <ul>
-          {pessoas.map((p) => (
-            <LinhaMembro key={p.id} p={p} onMudou={recarregar} />
-          ))}
-        </ul>
-      )}
-      <form onSubmit={adicionar} className="flex gap-2 border-t border-linha p-4 sm:px-5">
-        <input className="campo" placeholder="Nome de quem entrou na equipe" value={novo} onChange={(e) => setNovo(e.target.value)} />
-        <button className="btn-secundario shrink-0">
-          <Plus size={16} /> Adicionar
-        </button>
-      </form>
-    </Painel>
-  );
-}
-
-function LinhaMembro({ p, onMudou }: { p: Membro; onMudou: () => void }) {
-  const [pct, setPct] = useState(String(p.comissao_pct ?? 0).replace(".", ","));
-  const [salvando, setSalvando] = useState(false);
-
-  async function patch(corpo: Record<string, unknown>) {
-    setSalvando(true);
-    try {
-      await api("/api/sis/equipe", { method: "PATCH", body: JSON.stringify({ id: p.id, ...corpo }) });
-      onMudou();
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  return (
-    <li className={`flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-linha px-4 py-3 last:border-b-0 sm:px-5 ${p.ativo ? "" : "opacity-55"}`}>
-      <span className="min-w-32 flex-1 text-sm font-medium text-tinta">{p.nome}</span>
-      <Chip ativo={p.tecnico} onClick={() => patch({ tecnico: !p.tecnico })}>
-        {p.tecnico ? "Faz serviços" : "Não faz serviços"}
-      </Chip>
-      <label className="flex items-center gap-1.5 text-sm text-slate-600">
-        Comissão
-        <input
-          className="campo w-16 py-1.5 text-center"
-          inputMode="decimal"
-          value={pct}
-          onChange={(e) => setPct(e.target.value)}
-          onBlur={() => Number(pct.replace(",", ".")) !== p.comissao_pct && patch({ comissao_pct: pct })}
-        />
-        %
-      </label>
-      {salvando && <Loader2 size={14} className="animate-spin text-slate-400" />}
-      <button
-        onClick={async () => {
-          await api("/api/fin/cadastros", { method: "PATCH", body: JSON.stringify({ entidade: "pessoa", id: p.id, ativo: !p.ativo }) });
-          onMudou();
-        }}
-        className="btn-fantasma min-h-9 px-2.5 text-sm"
-      >
-        {p.ativo ? "Desativar" : "Reativar"}
-      </button>
-    </li>
   );
 }
 

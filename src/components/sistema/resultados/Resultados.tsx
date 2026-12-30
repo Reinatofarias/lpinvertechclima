@@ -97,7 +97,7 @@ export default function Resultados() {
           <div className="cartao p-4 sm:p-5">
             <h2 className="text-[15px] font-semibold">Lucro dos serviços</h2>
             <p className="text-xs text-slate-500">
-              Faturado menos o material que saiu do estoque e a comissão. Não entram aqui aluguel, combustível e outras despesas, nem as mensalidades de contrato.
+              Faturado menos o material que saiu do estoque e a comissão dos técnicos. Não entram aqui salários, comissão do administrativo, aluguel, combustível e outras despesas, nem as mensalidades de contrato.
             </p>
             <dl className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
               {[

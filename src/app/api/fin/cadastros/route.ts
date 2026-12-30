@@ -65,6 +65,15 @@ export async function PATCH(request: Request) {
     if (!tabela) return NextResponse.json({ erro: "Cadastro inválido." }, { status: 400 });
     if (nome) await db`update ${db(tabela)} set nome = ${nome} where id = ${id}`;
     if (ativo !== null) await db`update ${db(tabela)} set ativo = ${ativo} where id = ${id}`;
+    // saiu da equipe: o mês atual ainda conta, os próximos não
+    if (b.entidade === "pessoa" && ativo === false) {
+      const proximo = db`(date_trunc('month', now() at time zone 'America/Araguaina') + interval '1 month')::date`;
+      await db.begin(async (tx) => {
+        await tx`delete from pessoa_remuneracao where pessoa_id = ${id} and desde >= ${proximo}`;
+        await tx`insert into pessoa_remuneracao (pessoa_id, desde)
+          select ${id}, ${proximo} where exists (select 1 from pessoa_remuneracao where pessoa_id = ${id})`;
+      });
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     if (e && typeof e === "object" && "code" in e && e.code === "23505") {

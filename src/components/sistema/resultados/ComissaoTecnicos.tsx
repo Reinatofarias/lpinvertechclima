@@ -67,11 +67,13 @@ export default function ComissaoTecnicos({
     };
   }, [tecnicos, versao]);
 
-  // quem não teve serviço no período mas tem conta aberta continua aparecendo
+  // administrativo e outros cargos: salário e/ou % sobre todos os serviços
+  const outros = acertos.filter((a) => !a.tecnico && !tecnicos.some((t) => t.id === a.id));
+  // técnico que não teve serviço no período mas tem conta aberta continua aparecendo
   const com = [
     ...tecnicos.filter((t) => t.id !== null),
     ...acertos
-      .filter((a) => Math.abs(a.falta) >= 0.01 && !tecnicos.some((t) => t.id === a.id))
+      .filter((a) => a.tecnico && (a.salario > 0 || Math.abs(a.falta) >= 0.01) && !tecnicos.some((t) => t.id === a.id))
       .map((a) => ({ id: a.id, nome: a.nome, comissao_pct: a.comissao_pct, qtd: 0, total: 0, comissao: 0 })),
   ];
   const sem = tecnicos.find((t) => t.id === null);
@@ -79,9 +81,9 @@ export default function ComissaoTecnicos({
 
   return (
     <div className="cartao p-4 sm:p-5">
-      <h2 className="text-[15px] font-semibold">Comissão por técnico</h2>
+      <h2 className="text-[15px] font-semibold">Equipe: comissão e salário</h2>
       <p className="text-xs text-slate-500">
-        Porcentagem de cada um sobre o valor cheio do serviço. Quando dois vão juntos, o mesmo serviço conta para os dois, por isso a soma dos valores passa do
+        Técnicos: porcentagem de cada um sobre o valor cheio do serviço. Quando dois vão juntos, o mesmo serviço conta para os dois, por isso a soma dos valores passa do
         faturado ({dinheiro(faturado)}).
       </p>
 
@@ -156,6 +158,21 @@ export default function ComissaoTecnicos({
             </li>
           );
         })}
+        {outros.map((a) => (
+          <li key={`o${a.id}`} className="rounded-lg border border-linha">
+            <div className="p-4">
+              <p className="font-semibold text-tinta">{a.nome}</p>
+              <p className="mt-0.5 text-sm text-slate-500">{a.cargo ?? "Sem cargo"}</p>
+              <Link href="/sistema/equipe?aba=equipe" className="mt-1 inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-marca">
+                <Pencil size={13} />
+                {[a.salario > 0 && `Salário de ${dinheiro(a.salario)}`, a.comissao_geral_pct > 0 && `${porcento(a.comissao_geral_pct)} de todos os serviços`]
+                  .filter(Boolean)
+                  .join(" + ") || "Definir salário ou comissão"}
+              </Link>
+            </div>
+            <Acerto acerto={a} onMudou={() => setVersao((v) => v + 1)} />
+          </li>
+        ))}
       </ul>
 
       {editando && (

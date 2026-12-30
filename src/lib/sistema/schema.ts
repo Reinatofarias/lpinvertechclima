@@ -402,6 +402,17 @@ export async function criarEstruturaServicos(db: Sql) {
   // De quem é o celular que recebe avisos (0 = login principal; vazio = ainda não identificado)
   await db`alter table push_inscricoes add column if not exists usuario_id integer`;
 
+  // Cargo e pagamento de cada funcionário. Cada linha vale do mês "desde" até a próxima: mudar o salário não mexe nos meses anteriores.
+  await db`alter table fin_pessoas add column if not exists cargo text`;
+  await db`
+    create table if not exists pessoa_remuneracao (
+      pessoa_id integer not null references fin_pessoas(id) on delete cascade,
+      desde date not null check (extract(day from desde) = 1),
+      salario numeric(14,2) not null default 0 check (salario >= 0),
+      comissao_geral_pct numeric(5,2) not null default 0 check (comissao_geral_pct between 0 and 100),
+      primary key (pessoa_id, desde)
+    )`;
+
   // Vales e pagamentos de comissão. Apagar a saída no Financeiro apaga o acerto.
   await db`
     create table if not exists tecnico_acertos (

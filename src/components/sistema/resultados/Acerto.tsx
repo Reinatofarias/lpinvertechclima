@@ -9,7 +9,7 @@ import { usePessoas } from "../usePessoas";
 
 const FORMAS = ["Pix", "Dinheiro", "Transferência", "Outro"];
 
-/** Conta do técnico: comissão menos vales e pagamentos, de todos os meses. */
+/** Conta da pessoa: comissão e salários menos vales e pagamentos, de todos os meses. */
 export default function Acerto({ acerto: a, onMudou }: { acerto: AcertoTecnico; onMudou: () => void }) {
   const [modal, setModal] = useState<null | "vale" | "pagamento">(null);
   const [excluir, setExcluir] = useState<AcertoItem | null>(null);
@@ -19,7 +19,8 @@ export default function Acerto({ acerto: a, onMudou }: { acerto: AcertoTecnico; 
     <div className="border-t border-linha p-4">
       <dl className="space-y-1 text-sm">
         {[
-          ["Comissão até hoje (todos os meses)", a.comissao],
+          ...(a.comissao > 0 || !a.meses ? [["Comissão até hoje (todos os meses)", a.comissao]] : []),
+          ...(a.meses ? [[`Salário (${a.meses} ${a.meses === 1 ? "mês" : "meses"}, contando este)`, a.salarios]] : []),
           ["Vales", -a.vales],
           ["Já pago", -a.pago],
         ].map(([n, v]) => (
@@ -132,7 +133,7 @@ function ModalAcerto({
   }
 
   return (
-    <Modal titulo={vale ? `Vale: ${a.nome}` : `Pagar comissão: ${a.nome}`} onFechar={onFechar} largura="max-w-md">
+    <Modal titulo={vale ? `Vale: ${a.nome}` : `Pagar: ${a.nome}`} onFechar={onFechar} largura="max-w-md">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -150,7 +151,7 @@ function ModalAcerto({
         {vale && a.gastos.length > 0 && (
           <div className="rounded-lg bg-slate-50 p-3">
             <p className="text-sm font-medium text-tinta">Gastos de {a.nome} que já estão no Financeiro</p>
-            <p className="text-xs text-slate-500">Se algum foi vale, marque aqui. Ele é descontado da comissão sem lançar o gasto de novo.</p>
+            <p className="text-xs text-slate-500">Se algum foi vale, marque aqui. Ele é descontado sem lançar o gasto de novo.</p>
             <ul className="mt-1 max-h-52 divide-y divide-slate-200 overflow-y-auto text-sm">
               {a.gastos.map((g) => (
                 <li key={g.id} className="flex items-center justify-between gap-3 py-2">
@@ -246,7 +247,7 @@ function ModalExcluir({ item, onFechar, onSalvo }: { item: AcertoItem; onFechar:
     <Modal titulo={item.tipo === "vale" ? "Excluir vale" : "Excluir pagamento"} onFechar={onFechar} largura="max-w-sm">
       <div className="space-y-4 text-sm">
         <p>
-          {dinheiro(item.valor)} de {dataBR(item.data)} deixa de ser descontado da comissão. Se a saída foi criada por aqui, ela também sai do Financeiro.
+          {dinheiro(item.valor)} de {dataBR(item.data)} deixa de ser descontado do que falta pagar. Se a saída foi criada por aqui, ela também sai do Financeiro.
         </p>
         {erro && <p className="text-negativo">{erro}</p>}
         <button onClick={excluir} disabled={salvando} className="btn-primario min-h-12 w-full">
