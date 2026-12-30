@@ -9,10 +9,21 @@ import { criarEstruturaServicos } from "./schema";
 
 type Sql = ReturnType<typeof postgres>;
 
-const globalForDb = globalThis as unknown as { __invertechSql?: Sql; __invertechSchema?: Promise<void> };
+const globalForDb = globalThis as unknown as { __invertechSql?: Sql; __invertechSchema?: Promise<void>; __invertechUso?: number };
 
 export function urlBanco(): string | undefined {
   return process.env.DATABASE_URL || process.env.POSTGRES_URL;
+}
+
+/** Depois desse tempo parada, a conexão pode ter morrido com a função congelada: consulta nela ficaria sem resposta. */
+const PARADA_MS = 15_000;
+const LIMITE_PREPARO_MS = 40_000;
+
+/** Troca as conexões por novas. As consultas em curso nas antigas têm 20 s para terminar. */
+function trocarConexoes() {
+  const antiga = globalForDb.__invertechSql;
+  globalForDb.__invertechSql = undefined;
+  antiga?.end({ timeout: 20 }).catch(() => {});
 }
 
 export function sql(): Sql {
@@ -24,6 +35,7 @@ export function sql(): Sql {
       ssl: local ? false : "require",
       max: 3,
       idle_timeout: 20,
+      connect_timeout: 10,
       prepare: false, // compatível com o pooler do Supabase (modo transação)
     });
   }
@@ -131,15 +143,54 @@ async function criarEstrutura(db: Sql) {
   }
 }
 
-/** Devolve o cliente com as tabelas já criadas (só roda a criação uma vez por instância). */
+/**
+ * Confere as tabelas uma vez por publicação, não por instância: são dezenas de comandos, e cada
+ * "alter table" espera (e faz esperar) quem está usando a tabela.
+ */
+async function prepararEstrutura(db: Sql) {
+  const versao = process.env.VERCEL_GIT_COMMIT_SHA;
+  if (!versao) return criarEstrutura(db);
+  const pronta = async (q: Pick<Sql, "unsafe">) => {
+    try {
+      const r = await q.unsafe("select 1 from sis_config where chave = 'estrutura_versao' and valor = $1", [versao]);
+      return r.length > 0;
+    } catch (e) {
+      if (e && typeof e === "object" && "code" in e && e.code === "42P01") return false; // banco novo
+      throw e;
+    }
+  };
+  if (await pronta(db)) return;
+  // uma instância por vez; as outras esperam aqui e encontram tudo pronto
+  await db.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(727401)`;
+    if (await pronta(db)) return;
+    await criarEstrutura(db);
+    await db`insert into sis_config (chave, valor) values ('estrutura_versao', ${versao}) on conflict (chave) do update set valor = excluded.valor`;
+  });
+}
+
+function comLimite<T>(p: Promise<T>, ms: number): Promise<T> {
+  let t: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    p,
+    new Promise<never>((_, nao) => {
+      t = setTimeout(() => nao(new Error("Banco demorou para responder")), ms);
+    }),
+  ]).finally(() => clearTimeout(t));
+}
+
+/** Devolve o cliente com as tabelas já criadas. */
 export async function banco(): Promise<Sql> {
-  const db = sql();
+  const agora = Date.now();
+  if (globalForDb.__invertechUso && agora - globalForDb.__invertechUso > PARADA_MS) trocarConexoes();
+  globalForDb.__invertechUso = agora;
   if (!globalForDb.__invertechSchema) {
-    globalForDb.__invertechSchema = criarEstrutura(db).catch((e) => {
+    globalForDb.__invertechSchema = comLimite(prepararEstrutura(sql()), LIMITE_PREPARO_MS).catch((e) => {
       globalForDb.__invertechSchema = undefined;
+      trocarConexoes();
       throw e;
     });
   }
   await globalForDb.__invertechSchema;
-  return db;
+  return sql();
 }
