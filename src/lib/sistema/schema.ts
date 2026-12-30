@@ -402,6 +402,21 @@ export async function criarEstruturaServicos(db: Sql) {
   // De quem é o celular que recebe avisos (0 = login principal; vazio = ainda não identificado)
   await db`alter table push_inscricoes add column if not exists usuario_id integer`;
 
+  // Vales e pagamentos de comissão. Apagar a saída no Financeiro apaga o acerto.
+  await db`
+    create table if not exists tecnico_acertos (
+      id serial primary key,
+      pessoa_id integer not null references fin_pessoas(id) on delete cascade,
+      tipo text not null check (tipo in ('vale','pagamento')),
+      valor numeric(14,2) not null check (valor > 0),
+      data date not null,
+      descricao text,
+      lancamento_id integer unique references fin_lancamentos(id) on delete cascade,
+      criou_lancamento boolean not null default false,
+      criado_em timestamptz not null default now()
+    )`;
+  await db`create index if not exists tecnico_acertos_pessoa_idx on tecnico_acertos (pessoa_id)`;
+
   // Senhas erradas, para o bloqueio do login
   await db`
     create table if not exists login_tentativas (

@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Loader2, Pencil } from "lucide-react";
 import { dataBR, dinheiro } from "@/lib/sistema/formato";
+import type { AcertoTecnico } from "@/lib/sistema/acertos";
 import { Modal, Vazio, api } from "../financeiro/comum";
+import Acerto from "./Acerto";
 
 export interface TecnicoResultado {
   /** null = serviços sem técnico */
@@ -46,7 +48,32 @@ export default function ComissaoTecnicos({
 }) {
   const [aberto, setAberto] = useState<number | null>(null);
   const [editando, setEditando] = useState<TecnicoResultado | null>(null);
-  const com = tecnicos.filter((t) => t.id !== null);
+  const [acertos, setAcertos] = useState<AcertoTecnico[]>([]);
+  const [erroAcertos, setErroAcertos] = useState(false);
+
+  // a cada mudança nos resultados (período, porcentagem) a conta é lida de novo
+  const [versao, setVersao] = useState(0);
+  useEffect(() => {
+    let ativo = true;
+    api<{ acertos: AcertoTecnico[] }>("/api/sis/acertos")
+      .then((j) => {
+        if (!ativo) return;
+        setAcertos(j.acertos);
+        setErroAcertos(false);
+      })
+      .catch(() => ativo && setErroAcertos(true));
+    return () => {
+      ativo = false;
+    };
+  }, [tecnicos, versao]);
+
+  // quem não teve serviço no período mas tem conta aberta continua aparecendo
+  const com = [
+    ...tecnicos.filter((t) => t.id !== null),
+    ...acertos
+      .filter((a) => Math.abs(a.falta) >= 0.01 && !tecnicos.some((t) => t.id === a.id))
+      .map((a) => ({ id: a.id, nome: a.nome, comissao_pct: a.comissao_pct, qtd: 0, total: 0, comissao: 0 })),
+  ];
   const sem = tecnicos.find((t) => t.id === null);
   const doTecnico = (id: number | null) => servicos.filter((s) => (id === null ? !s.comissoes.length : s.comissoes.some((c) => c.id === id)));
 
@@ -58,12 +85,14 @@ export default function ComissaoTecnicos({
         faturado ({dinheiro(faturado)}).
       </p>
 
+      {erroAcertos && <p className="mt-2 text-sm text-negativo">Não foi possível carregar os vales e pagamentos. Atualize a página.</p>}
       {!com.length && !sem && <Vazio texto="Nada no período." />}
 
       <ul className="mt-3 space-y-3">
         {[...com, ...(sem ? [sem] : [])].map((t) => {
           const chave = t.id ?? 0;
           const lista = aberto === chave ? doTecnico(t.id) : [];
+          const acerto = acertos.find((a) => a.id === t.id);
           return (
             <li key={chave} className={`rounded-lg border ${t.id === null ? "border-amber-200 bg-amber-50/50" : "border-linha"}`}>
               <div className="flex items-start justify-between gap-4 p-4">
@@ -87,14 +116,15 @@ export default function ComissaoTecnicos({
                   </div>
                 )}
               </div>
-              <button
+              {acerto && <Acerto acerto={acerto} onMudou={() => setVersao((v) => v + 1)} />}
+              {t.qtd > 0 && <button
                 onClick={() => setAberto(aberto === chave ? null : chave)}
                 aria-expanded={aberto === chave}
                 className="flex min-h-11 w-full items-center justify-between border-t border-linha px-4 text-sm font-medium text-slate-600"
               >
                 {aberto === chave ? "Esconder os serviços" : "Ver os serviços"}
                 <ChevronDown size={16} className={`transition-transform ${aberto === chave ? "rotate-180" : ""}`} />
-              </button>
+              </button>}
               {aberto === chave && (
                 <ul className="divide-y divide-slate-100 border-t border-linha bg-white px-4 text-sm">
                   {lista.map((s) => {

@@ -117,6 +117,7 @@ const SO_ADMIN = [
   "/api/fin",
   "/api/sis/contratos",
   "/api/sis/resultados",
+  "/api/sis/acertos",
   "/api/sis/equipe",
   "/api/sis/usuarios",
   "/api/sis/google-ads",
