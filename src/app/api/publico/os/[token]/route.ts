@@ -36,9 +36,9 @@ export async function GET(_r: Request, ctx: Ctx) {
         );
       }
     }
-    // valor em aberto: mostra o Pix, se a chave estiver cadastrada
+    // aprovado e com valor em aberto: mostra o Pix, se a chave estiver cadastrada
     let pix = null;
-    if (!o.pago && o.valor_total > 0 && ["em_andamento", "concluido"].includes(o.status)) {
+    if (!o.pago && o.valor_total > 0 && o.status !== "orcamento") {
       const cfg = Object.fromEntries(
         (await db<{ chave: string; valor: string }[]>`select chave, valor from sis_config where chave in ('chave_pix','pix_tipo','pix_nome')`).map((c) => [c.chave, c.valor]),
       );

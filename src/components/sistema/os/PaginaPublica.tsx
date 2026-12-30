@@ -243,7 +243,7 @@ export default function PaginaPublica({ token }: { token: string }) {
               </p>
             )}
 
-            {!o.pago && (o.status === "concluido" || (o.status === "em_andamento" && o.pix)) && (
+            {!o.pago && (o.status === "concluido" || o.pix) && (
               <div className="cartao p-5 text-center">
                 <p className="font-semibold text-tinta">{o.pix ? "Pagar com Pix" : "Pagamento pendente"}</p>
                 {o.pix && <PixCliente pix={o.pix} valor={brl(o.valor_total)} />}
@@ -257,7 +257,11 @@ export default function PaginaPublica({ token }: { token: string }) {
                     <MessageCircle size={16} className="text-positivo" /> Já paguei, enviar comprovante
                   </a>
                 )}
-                <p className="mt-3 text-sm text-slate-500">Assim que o pagamento for confirmado, o recibo fica disponível para assinatura.</p>
+                <p className="mt-3 text-sm text-slate-500">
+                  {o.status === "concluido"
+                    ? "Assim que o pagamento for confirmado, o recibo fica disponível para assinatura."
+                    : "Você pode pagar agora ou combinar o pagamento com a gente."}
+                </p>
               </div>
             )}
 
