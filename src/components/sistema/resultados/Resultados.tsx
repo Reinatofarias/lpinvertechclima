@@ -12,6 +12,9 @@ interface Dados {
   porTipo: Array<{ nome: string; qtd: number; total: number; material: number; comissao: number }>;
   servicos: ServicoResultado[];
   porTecnico: TecnicoResultado[];
+  /** Total de entradas do Financeiro no período. */
+  entradas: number;
+  outrasEntradas: Array<{ id: number; descricao: string; data: string; valor: number }>;
   porOrigem: Array<{ origem: string; campanha: string | null; leads: number; fecharam: number; faturado: number }>;
   termos: Array<{ termo: string; leads: number; fecharam: number }>;
 }
@@ -110,6 +113,8 @@ export default function Resultados() {
             </dl>
           </div>
 
+          <Conferencia servicos={d.resumo.faturado} entradas={d.entradas} outras={d.outrasEntradas} />
+
           <ComissaoTecnicos tecnicos={d.porTecnico} servicos={d.servicos} faturado={d.resumo.faturado} onMudou={() => setPeriodo({ ...periodo })} />
 
           <Tabela
@@ -160,6 +165,41 @@ export default function Resultados() {
         </>
       )}
     </div>
+  );
+}
+
+/** Por que o faturado daqui é diferente das entradas do Financeiro. */
+function Conferencia({ servicos, entradas, outras }: { servicos: number; entradas: number; outras: Dados["outrasEntradas"] }) {
+  const soma = outras.reduce((s, l) => s + l.valor, 0);
+  // serviço concluído cuja entrada foi apagada ou alterada no Financeiro
+  const falta = Math.round((servicos + soma - entradas) * 100) / 100;
+  if (!outras.length && !falta) return null;
+  return (
+    <details className="cartao p-4 text-sm sm:p-5">
+      <summary className="cursor-pointer">
+        <span className="font-semibold text-tinta">Entradas no Financeiro: {dinheiro(entradas)}</span>
+        <span className="mt-1 block text-slate-500">
+          {dinheiro(servicos)} de serviços da agenda + {dinheiro(soma)} lançados direto no Financeiro. Toque para ver.
+        </span>
+        {falta !== 0 && (
+          <span className="mt-1 block text-alerta">
+            Diferença de {dinheiro(Math.abs(falta))}: a entrada de algum serviço concluído foi apagada ou teve o valor mudado no Financeiro.
+          </span>
+        )}
+      </summary>
+      <p className="mt-3 text-xs text-slate-500">Estes não passam pela agenda, por isso não entram no faturado nem na comissão dos técnicos.</p>
+      <ul className="mt-1 divide-y divide-slate-100">
+        {outras.map((l) => (
+          <li key={l.id} className="flex justify-between gap-4 py-2">
+            <span className="min-w-0">
+              {l.descricao}
+              <span className="block text-xs text-slate-500">{dataBR(l.data)}</span>
+            </span>
+            <span className="valor shrink-0 font-medium text-tinta">{dinheiro(l.valor)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

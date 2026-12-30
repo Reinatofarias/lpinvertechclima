@@ -55,6 +55,18 @@ export async function GET(request: Request) {
       where o.status = 'concluido' and ${periodo}
       order by ${dia} desc, o.id desc limit 1000`;
 
+    // Entradas do Financeiro que não vieram de um serviço concluído: é a diferença entre as duas telas
+    const outrasEntradas = await db`
+      select l.id, l.descricao, to_char(l.data, 'YYYY-MM-DD') as data, l.valor::float8 as valor
+      from fin_lancamentos l
+      where l.tipo = 'receita' and l.data between ${de}::date and ${ate}::date
+        and not exists (select 1 from ordens o where o.lancamento_id = l.id and o.status = 'concluido')
+      order by l.data desc, l.id desc`;
+
+    const [{ entradas }] = await db<{ entradas: number }[]>`
+      select coalesce(sum(valor), 0)::float8 as entradas from fin_lancamentos
+      where tipo = 'receita' and data between ${de}::date and ${ate}::date`;
+
     // Leads que chegaram no período: de onde vieram, quantos fecharam e quanto já faturaram
     const porOrigem = await db`
       with leads as (
@@ -83,7 +95,7 @@ export async function GET(request: Request) {
         and (ls.criado_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date
       group by 1 order by leads desc limit 15`;
 
-    return NextResponse.json({ resumo, porTipo, porTecnico, servicos, porOrigem, termos });
+    return NextResponse.json({ resumo, porTipo, porTecnico, servicos, entradas, outrasEntradas, porOrigem, termos });
   } catch (e) {
     return erroBanco(e);
   }
