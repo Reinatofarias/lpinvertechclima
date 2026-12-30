@@ -56,3 +56,20 @@ export async function calcularComissoes(tx: Tx, ordemId: number, pctAtual = fals
       comissao_valor = (select coalesce(sum(comissao_valor), 0) from ordem_tecnicos where ordem_id = ${ordemId})
     where id = ${ordemId}`;
 }
+
+/** Aplica o % atual da pessoa a todos os serviços já concluídos dela. Devolve quantos mudaram. */
+export async function refazerComissoes(tx: Tx, pessoaId: number): Promise<number> {
+  const mudou = await tx<{ ordem_id: number }[]>`
+    update ordem_tecnicos t set comissao_pct = p.comissao_pct, comissao_valor = round(o.valor_total * p.comissao_pct / 100, 2)
+    from fin_pessoas p, ordens o
+    where p.id = t.pessoa_id and o.id = t.ordem_id and o.status = 'concluido' and t.pessoa_id = ${pessoaId}
+      and t.comissao_pct <> p.comissao_pct
+    returning t.ordem_id`;
+  if (mudou.length) {
+    await tx`update ordens o set
+        comissao_pct = (select x.comissao_pct from ordem_tecnicos x where x.ordem_id = o.id order by x.posicao, x.pessoa_id limit 1),
+        comissao_valor = (select sum(x.comissao_valor) from ordem_tecnicos x where x.ordem_id = o.id)
+      where o.id = any(${mudou.map((m) => m.ordem_id)})`;
+  }
+  return mudou.length;
+}

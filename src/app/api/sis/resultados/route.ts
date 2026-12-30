@@ -15,7 +15,10 @@ export async function GET(request: Request) {
   try {
     const db = await banco();
     // datas no fuso de Palmas
-    const periodo = db`(o.concluido_em at time zone 'America/Araguaina')::date between ${de}::date and ${ate}::date`;
+    // o serviço conta no dia informado ao concluir (o mesmo do Financeiro), não no dia em que foi registrado no sistema
+    const dia = db`coalesce((select l.data from fin_lancamentos l where l.id = o.lancamento_id),
+      (o.concluido_em at time zone 'America/Araguaina')::date)`;
+    const periodo = db`${dia} between ${de}::date and ${ate}::date`;
 
     const [resumo] = await db`
       select
@@ -37,20 +40,20 @@ export async function GET(request: Request) {
       group by 1 order by total desc`;
 
     const porTecnico = await db`
-      select coalesce(p.nome, 'Sem técnico') as nome, count(*)::int as qtd,
-        count(*) filter (where (select count(*) from ordem_tecnicos x where x.ordem_id = o.id) > 1)::int as em_equipe,
-        sum(o.valor_total)::float8 as total,
-        coalesce(sum(t.comissao_valor), 0)::float8 as comissao
+      select t.pessoa_id as id, coalesce(p.nome, 'Sem técnico') as nome, p.comissao_pct::float8 as comissao_pct, count(*)::int as qtd,
+        sum(o.valor_total)::float8 as total, coalesce(sum(t.comissao_valor), 0)::float8 as comissao
       from ordens o left join ordem_tecnicos t on t.ordem_id = o.id left join fin_pessoas p on p.id = t.pessoa_id
       where o.status = 'concluido' and ${periodo}
-      group by 1 order by total desc`;
+      group by 1, 2, 3 order by t.pessoa_id is null, total desc`;
 
     const servicos = await db`
-      select o.id, o.tipo_servico as tipo, c.nome as cliente, o.concluido_em, o.valor_total::float8 as valor,
-        o.custo_material::float8 as material, o.comissao_valor::float8 as comissao, ${nomesTecnicos(db)} as tecnicos
+      select o.id, o.tipo_servico as tipo, c.nome as cliente, to_char(${dia}, 'YYYY-MM-DD') as data, o.valor_total::float8 as valor,
+        o.custo_material::float8 as material, o.comissao_valor::float8 as comissao, ${nomesTecnicos(db)} as tecnicos,
+        coalesce((select jsonb_agg(jsonb_build_object('id', t.pessoa_id, 'pct', t.comissao_pct, 'comissao', t.comissao_valor))
+          from ordem_tecnicos t where t.ordem_id = o.id), '[]'::jsonb) as comissoes
       from ordens o join clientes c on c.id = o.cliente_id
       where o.status = 'concluido' and ${periodo}
-      order by o.concluido_em desc limit 200`;
+      order by ${dia} desc, o.id desc limit 1000`;
 
     // Leads que chegaram no período: de onde vieram, quantos fecharam e quanto já faturaram
     const porOrigem = await db`

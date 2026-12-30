@@ -1,6 +1,7 @@
 "use client";
 
 import { Cabecalho } from "../ui";
+import ComissaoTecnicos, { type ServicoResultado, type TecnicoResultado } from "./ComissaoTecnicos";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ATALHOS, dataBR, dinheiro, periodoAtalho, type Atalho } from "@/lib/sistema/formato";
@@ -9,8 +10,8 @@ import { Carregando, ErroApi, Kpi, SemBanco, Vazio, api } from "../financeiro/co
 interface Dados {
   resumo: { servicos: number; faturado: number; orcamentos: number; aprovados: number; assinados: number; a_receber: number; material: number; comissao: number };
   porTipo: Array<{ nome: string; qtd: number; total: number; material: number; comissao: number }>;
-  servicos: Array<{ id: number; tipo: string; cliente: string; concluido_em: string; valor: number; material: number; comissao: number; tecnicos: string | null }>;
-  porTecnico: Array<{ nome: string; qtd: number; total: number; comissao: number; em_equipe: number }>;
+  servicos: ServicoResultado[];
+  porTecnico: TecnicoResultado[];
   porOrigem: Array<{ origem: string; campanha: string | null; leads: number; fecharam: number; faturado: number }>;
   termos: Array<{ termo: string; leads: number; fecharam: number }>;
 }
@@ -109,22 +110,17 @@ export default function Resultados() {
             </dl>
           </div>
 
-          <Tabela
-            titulo="Por técnico"
-            explicacao="Serviço feito em equipe entra na conta de cada um, com o valor cheio. A comissão é a porcentagem de cada um sobre esse valor. Para trocar os técnicos, abra o serviço na lista abaixo."
-            cab={["Técnico", "Serviços", "Em equipe", "Valor dos serviços", "Comissão"]}
-            linhas={d.porTecnico.map((t) => [t.nome, String(t.qtd), String(t.em_equipe), dinheiro(t.total), dinheiro(t.comissao)])}
-          />
+          <ComissaoTecnicos tecnicos={d.porTecnico} servicos={d.servicos} faturado={d.resumo.faturado} onMudou={() => setPeriodo({ ...periodo })} />
 
           <Tabela
             titulo="Serviço por serviço"
-            explicacao={d.servicos.length === 200 ? "Os 200 mais recentes do período." : undefined}
+            explicacao={d.servicos.length === 1000 ? "Os 1.000 mais recentes do período." : undefined}
             cab={["Serviço", "Data", "Técnicos", "Valor", "Material", "Comissão", "Lucro"]}
             linhas={d.servicos.map((s) => [
               <Link key="l" href={`/sistema/os/${s.id}`} className="link">
                 {s.tipo} · {s.cliente}
               </Link>,
-              new Date(s.concluido_em).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }),
+              dataBR(s.data),
               s.tecnicos ?? "—",
               dinheiro(s.valor),
               dinheiro(s.material),
