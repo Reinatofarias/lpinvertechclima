@@ -57,7 +57,8 @@ export async function GET(request: Request) {
 
     // Entradas do Financeiro que não vieram de um serviço concluído: é a diferença entre as duas telas
     const outrasEntradas = await db`
-      select l.id, l.descricao, to_char(l.data, 'YYYY-MM-DD') as data, l.valor::float8 as valor
+      select l.id, l.descricao, to_char(l.data, 'YYYY-MM-DD') as data, l.valor::float8 as valor,
+        not exists (select 1 from contrato_cobrancas k where k.lancamento_id = l.id) and l.ordem_id is null as pode_virar_servico
       from fin_lancamentos l
       where l.tipo = 'receita' and l.data between ${de}::date and ${ate}::date
         and not exists (select 1 from ordens o where o.lancamento_id = l.id and o.status = 'concluido')

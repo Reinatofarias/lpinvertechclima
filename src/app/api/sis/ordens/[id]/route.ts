@@ -184,6 +184,10 @@ export async function PATCH(request: Request, ctx: Ctx) {
       case "desfazer_conclusao":
         if (o.status !== "concluido") return erro("O serviço não está concluído.");
         if (o.recibo_assinado_em) return erro("O recibo já foi assinado pelo cliente e não pode mais ser alterado.");
+        if (o.lancamento_id) {
+          const [l] = await db`select 1 from fin_lancamentos where id = ${o.lancamento_id} and ordem_id is null`;
+          if (l) return erro("Esse serviço veio de uma entrada do Financeiro. Para desfazer, exclua o serviço: a entrada continua lá.");
+        }
         await db.begin(async (tx) => {
           await tx`update ordens set status = 'em_andamento', concluido_em = null, garantia_ate = null, pago = false,
             pago_em = null, lancamento_id = null, comissao_valor = 0, atualizado_em = now() where id = ${id}`;
