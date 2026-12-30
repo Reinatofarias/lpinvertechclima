@@ -5,6 +5,7 @@ import { CalendarClock, CheckCircle2, Download, Loader2, MessageCircle, ShieldCh
 import MarcaLogo from "../MarcaLogo";
 import { EMPRESA, totalItens, type OrdemPublica } from "@/lib/sistema/ordens";
 import { gerarPdfOrdem } from "@/lib/sistema/osPdf";
+import EtapasCliente from "./EtapasCliente";
 import PixCliente from "./PixCliente";
 import Assinatura from "./Assinatura";
 
@@ -123,6 +124,31 @@ export default function PaginaPublica({ token }: { token: string }) {
               )}
             </div>
 
+            {/* Pagamento em aberto: logo no começo, é o que o cliente veio fazer */}
+            {!o.pago && (o.status === "concluido" || o.pix) && (
+              <div className="cartao p-5 text-center">
+                <p className="font-semibold text-tinta">{o.pix ? "Pagar com Pix" : "Pagamento pendente"}</p>
+                {o.pix && <PixCliente pix={o.pix} valor={brl(o.valor_total)} />}
+                {o.pix && (
+                  <a
+                    href={`https://wa.me/${EMPRESA.whatsapp}?text=${encodeURIComponent(`Olá! Paguei o serviço nº ${o.numero} (${brl(o.valor_total)}). Segue o comprovante.`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn-secundario mt-3 w-full justify-center py-3"
+                  >
+                    <MessageCircle size={16} className="text-positivo" /> Já paguei, enviar comprovante
+                  </a>
+                )}
+                <p className="mt-3 text-sm text-slate-500">
+                  {o.status === "concluido"
+                    ? "Assim que o pagamento for confirmado, o recibo fica disponível para assinatura."
+                    : "Você pode pagar agora ou combinar o pagamento com a gente."}
+                </p>
+              </div>
+            )}
+
+            {o.status !== "orcamento" && <EtapasCliente o={o} />}
+
             {/* Itens */}
             <div className="cartao p-5">
               <h2 className="text-[15px] font-semibold">O que está incluso</h2>
@@ -237,32 +263,12 @@ export default function PaginaPublica({ token }: { token: string }) {
                 <p className="text-center text-xs text-slate-400">Depois de aprovar, a gente combina o melhor dia com você.</p>
               </div>
             )}
+            {/* no orçamento, as etapas vêm depois do botão de aprovar */}
+            {o.status === "orcamento" && <EtapasCliente o={o} />}
             {o.aprovado_em && o.status !== "concluido" && (
               <p className="text-center text-sm text-positivo">
                 Orçamento aprovado{o.aprovado_por_nome ? ` por ${o.aprovado_por_nome}` : ""} em {dataBR(o.aprovado_em)}
               </p>
-            )}
-
-            {!o.pago && (o.status === "concluido" || o.pix) && (
-              <div className="cartao p-5 text-center">
-                <p className="font-semibold text-tinta">{o.pix ? "Pagar com Pix" : "Pagamento pendente"}</p>
-                {o.pix && <PixCliente pix={o.pix} valor={brl(o.valor_total)} />}
-                {o.pix && (
-                  <a
-                    href={`https://wa.me/${EMPRESA.whatsapp}?text=${encodeURIComponent(`Olá! Paguei o serviço nº ${o.numero} (${brl(o.valor_total)}). Segue o comprovante.`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-secundario mt-3 w-full justify-center py-3"
-                  >
-                    <MessageCircle size={16} className="text-positivo" /> Já paguei, enviar comprovante
-                  </a>
-                )}
-                <p className="mt-3 text-sm text-slate-500">
-                  {o.status === "concluido"
-                    ? "Assim que o pagamento for confirmado, o recibo fica disponível para assinatura."
-                    : "Você pode pagar agora ou combinar o pagamento com a gente."}
-                </p>
-              </div>
             )}
 
             {o.status === "concluido" && o.pago && !o.recibo_assinado_em && (

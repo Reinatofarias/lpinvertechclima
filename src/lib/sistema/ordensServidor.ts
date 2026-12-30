@@ -147,7 +147,8 @@ export function paraPublica(o: NonNullable<Awaited<ReturnType<typeof carregarOrd
     validade_dias: o.validade_dias,
     garantia_dias: o.garantia_dias,
     garantia_ate: o.garantia_ate,
-    checklist: o.checklist,
+    // antes de concluir, o checklist é controle interno da equipe
+    checklist: o.status === "concluido" ? o.checklist.filter((c) => c.feito) : [],
     observacao_cliente: o.observacao_cliente,
     criado_em: o.criado_em,
     concluido_em: o.concluido_em,

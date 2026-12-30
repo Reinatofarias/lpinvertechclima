@@ -46,7 +46,12 @@ export async function GET(_r: Request, ctx: Ctx) {
       const nome = cfg.pix_nome || MARCA.nome;
       if (chave) pix = { chave, nome, copia: copiaECola({ chave, nome, valor: o.valor_total, txid: `OS${o.id}` }) };
     }
-    return NextResponse.json({ ordem: { ...paraPublica(o), pix } }, { headers: { "Cache-Control": "no-store" } });
+    // só os horários: sem localização nem quem registrou
+    const [horas] = await db`
+      select max(criado_em) filter (where tipo = 'a_caminho' and criado_em > now() - interval '12 hours') as a_caminho_em,
+        max(criado_em) filter (where tipo = 'chegou') as chegou_em
+      from ordem_checkins where ordem_id = ${o.id}`;
+    return NextResponse.json({ ordem: { ...paraPublica(o), ...horas, pix } }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("[os publica]", e);
     return NextResponse.json({ erro: "Não foi possível abrir agora. Tente de novo." }, { status: 500 });

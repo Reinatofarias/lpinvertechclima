@@ -198,6 +198,9 @@ export interface OrdemPublica {
   /** Materiais que serão/foram usados: só nome e quantidade, sem preço. */
   materiais: MaterialPublico[];
   fotos: Array<{ id: number; etapa: string }>;
+  /** Hora em que a equipe saiu para o cliente (só nas últimas 12 h) e em que chegou. */
+  a_caminho_em?: string | null;
+  chegou_em?: string | null;
   /** Pix para pagar, quando há valor em aberto e a chave está cadastrada. */
   pix?: PixPublico | null;
 }
