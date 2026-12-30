@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import postgres from "postgres";
 import { criarEstruturaServicos } from "./schema";
 
@@ -144,12 +145,12 @@ async function criarEstrutura(db: Sql) {
 }
 
 /**
- * Confere as tabelas uma vez por publicação, não por instância: são dezenas de comandos, e cada
+ * Cria as tabelas só quando esse código muda, não a cada instância: são dezenas de comandos, e cada
  * "alter table" espera (e faz esperar) quem está usando a tabela.
  */
 async function prepararEstrutura(db: Sql) {
-  const versao = process.env.VERCEL_GIT_COMMIT_SHA;
-  if (!versao) return criarEstrutura(db);
+  // o próprio texto dos comandos é a versão: publicar sem mexer nas tabelas não roda nada
+  const versao = createHash("sha1").update(criarEstrutura.toString() + criarEstruturaServicos.toString()).digest("hex");
   const pronta = async (q: Pick<Sql, "unsafe">) => {
     try {
       const r = await q.unsafe("select 1 from sis_config where chave = 'estrutura_versao' and valor = $1", [versao]);
