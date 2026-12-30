@@ -404,6 +404,8 @@ export async function criarEstruturaServicos(db: Sql) {
 
   // Cargo e pagamento de cada funcionário. Cada linha vale do mês "desde" até a próxima: mudar o salário não mexe nos meses anteriores.
   await db`alter table fin_pessoas add column if not exists cargo text`;
+  // gastos pessoais lançados no Financeiro contam como retirada na conta da pessoa
+  await db`alter table fin_pessoas add column if not exists gastos_retirada boolean not null default false`;
   await db`
     create table if not exists pessoa_remuneracao (
       pessoa_id integer not null references fin_pessoas(id) on delete cascade,

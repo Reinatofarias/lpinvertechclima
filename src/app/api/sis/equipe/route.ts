@@ -11,7 +11,7 @@ export async function GET() {
     const db = await banco();
     // a faixa que vale agora; se só houver uma futura, mostra ela
     const equipe = await db`
-      select p.id, p.nome, p.ativo, p.tecnico, p.comissao_pct::float8 as comissao_pct, p.cargo,
+      select p.id, p.nome, p.ativo, p.tecnico, p.comissao_pct::float8 as comissao_pct, p.cargo, p.gastos_retirada,
         coalesce(r.salario, 0)::float8 as salario, coalesce(r.comissao_geral_pct, 0)::float8 as comissao_geral_pct,
         to_char(r.desde, 'YYYY-MM') as desde
       from fin_pessoas p left join lateral (
@@ -25,7 +25,7 @@ export async function GET() {
   }
 }
 
-// PATCH /api/sis/equipe { id, tecnico?, comissao_pct?, refazer?, telefone?, cargo?, remuneracao?: { salario, comissao_geral_pct, desde: AAAA-MM } }
+// PATCH /api/sis/equipe { id, tecnico?, comissao_pct?, refazer?, telefone?, cargo?, gastos_retirada?, remuneracao?: { salario, comissao_geral_pct, desde: AAAA-MM } }
 // refazer: aplica o novo % também aos serviços já concluídos dessa pessoa
 // (nome e ativo continuam em /api/fin/cadastros)
 export async function PATCH(request: Request) {
@@ -57,6 +57,7 @@ export async function PATCH(request: Request) {
         await tx`insert into pessoa_remuneracao (pessoa_id, desde, salario, comissao_geral_pct) values (${id}, ${desde}::date, ${salario}, ${geral})`;
       });
     }
+    if (typeof b.gastos_retirada === "boolean") await db`update fin_pessoas set gastos_retirada = ${b.gastos_retirada} where id = ${id}`;
     if (typeof b.cargo === "string") await db`update fin_pessoas set cargo = ${b.cargo.trim().slice(0, 60) || null} where id = ${id}`;
     if (typeof b.tecnico === "boolean") await db`update fin_pessoas set tecnico = ${b.tecnico} where id = ${id}`;
     if (b.comissao_pct !== undefined) {

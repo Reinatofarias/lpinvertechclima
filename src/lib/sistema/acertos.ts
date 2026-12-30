@@ -25,9 +25,12 @@ export interface AcertoTecnico {
   comissao: number;
   vales: number;
   pago: number;
-  /** comissao + salarios - vales - pago. Negativo = pegou mais do que tem a receber. */
+  /** Gastos pessoais no Financeiro que contam como dinheiro já recebido (só para quem tem essa opção ligada). */
+  retiradas: number;
+  gastos_retirada: boolean;
+  /** comissao + salarios - vales - pago - retiradas. Negativo = pegou mais do que tem a receber. */
   falta: number;
   itens: AcertoItem[];
-  /** Gastos pessoais da pessoa que já estão no Financeiro e ainda não contam como vale. */
+  /** Gastos pessoais da pessoa que já estão no Financeiro e não foram marcados como vale. */
   gastos: Array<{ id: number; valor: number; data: string; descricao: string }>;
 }

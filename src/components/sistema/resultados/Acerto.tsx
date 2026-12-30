@@ -9,7 +9,7 @@ import { usePessoas } from "../usePessoas";
 
 const FORMAS = ["Pix", "Dinheiro", "Transferência", "Outro"];
 
-/** Conta da pessoa: comissão e salários menos vales e pagamentos, de todos os meses. */
+/** Conta da pessoa: comissão e salários menos vales, pagamentos e retiradas, de todos os meses. */
 export default function Acerto({ acerto: a, onMudou }: { acerto: AcertoTecnico; onMudou: () => void }) {
   const [modal, setModal] = useState<null | "vale" | "pagamento">(null);
   const [excluir, setExcluir] = useState<AcertoItem | null>(null);
@@ -23,6 +23,7 @@ export default function Acerto({ acerto: a, onMudou }: { acerto: AcertoTecnico; 
           ...(a.meses ? [[`Salário (${a.meses} ${a.meses === 1 ? "mês" : "meses"}, contando este)`, a.salarios]] : []),
           ["Vales", -a.vales],
           ["Já pago", -a.pago],
+          ...(a.gastos_retirada ? [["Retiradas (gastos pessoais no Financeiro)", -a.retiradas]] : []),
         ].map(([n, v]) => (
           <div key={n} className="flex justify-between gap-4 text-slate-600">
             <dt>{n}</dt>
@@ -30,7 +31,7 @@ export default function Acerto({ acerto: a, onMudou }: { acerto: AcertoTecnico; 
           </div>
         ))}
         <div className="flex items-baseline justify-between gap-4 border-t border-slate-100 pt-2 font-semibold text-tinta">
-          <dt>{deve ? "Pegou a mais" : "Falta pagar"}</dt>
+          <dt>{deve ? (a.gastos_retirada ? "Retirou a mais" : "Pegou a mais") : "Falta pagar"}</dt>
           <dd className={`valor text-lg ${deve ? "text-negativo" : ""}`}>{dinheiro(Math.abs(a.falta))}</dd>
         </div>
       </dl>
@@ -148,7 +149,7 @@ function ModalAcerto({
         }}
         className="space-y-4"
       >
-        {vale && a.gastos.length > 0 && (
+        {vale && !a.gastos_retirada && a.gastos.length > 0 && (
           <div className="rounded-lg bg-slate-50 p-3">
             <p className="text-sm font-medium text-tinta">Gastos de {a.nome} que já estão no Financeiro</p>
             <p className="text-xs text-slate-500">Se algum foi vale, marque aqui. Ele é descontado sem lançar o gasto de novo.</p>

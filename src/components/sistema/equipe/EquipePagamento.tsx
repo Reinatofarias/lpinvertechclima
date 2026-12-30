@@ -18,6 +18,8 @@ interface Funcionario {
   /** Outros cargos: % sobre todos os serviços concluídos. */
   comissao_geral_pct: number;
   desde: string | null;
+  /** Gastos pessoais no Financeiro contam como dinheiro já recebido. */
+  gastos_retirada: boolean;
 }
 
 const CARGOS = ["Administrativo", "Atendimento", "Vendas", "Financeiro", "Auxiliar"];
@@ -116,6 +118,7 @@ function FormFuncionario({ funcionario: f, onFechar, onSalvo }: { funcionario: F
   const [salario, setSalario] = useState(mascaraDeNumero(f?.salario ?? 0));
   const [pct, setPct] = useState(String((f?.tecnico ? f.comissao_pct : f?.comissao_geral_pct) || "").replace(".", ","));
   const [desde, setDesde] = useState(f?.desde && f.desde > mesAtual ? f.desde : mesAtual);
+  const [retirada, setRetirada] = useState(f?.gastos_retirada ?? false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
 
@@ -149,6 +152,7 @@ function FormFuncionario({ funcionario: f, onFechar, onSalvo }: { funcionario: F
           id,
           cargo,
           tecnico,
+          gastos_retirada: retirada,
           ...(tecnico ? { comissao_pct: p } : {}),
           ...(mudou ? { remuneracao: { salario: valor, comissao_geral_pct: geral, desde } } : {}),
         }),
@@ -209,6 +213,13 @@ function FormFuncionario({ funcionario: f, onFechar, onSalvo }: { funcionario: F
           <span className="rotulo">{tecnico ? "Salário vale a partir de" : "Vale a partir de"}</span>
           <input type="month" className="campo" value={desde} onChange={(e) => setDesde(e.target.value)} required />
           <span className="ajuda">Os meses anteriores continuam como estavam.</span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={retirada} onChange={(e) => setRetirada(e.target.checked)} />
+          <span>
+            Gastos pessoais contam como retirada
+            <span className="block text-xs text-slate-500">O que está no Financeiro como gasto pessoal dessa pessoa é descontado do que falta pagar.</span>
+          </span>
         </label>
         {erro && <p className="text-sm text-negativo">{erro}</p>}
         <button disabled={salvando} className="btn-primario min-h-12 w-full">

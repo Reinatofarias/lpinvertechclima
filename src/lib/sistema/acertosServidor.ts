@@ -3,7 +3,7 @@ import type postgres from "postgres";
 import type { AcertoTecnico } from "./acertos";
 import { diaServico } from "./tecnicosServidor";
 
-// Conta de cada pessoa da equipe: comissão dos serviços concluídos e salários, menos os vales e o que já foi pago.
+// Conta de cada pessoa da equipe: comissão dos serviços concluídos e salários, menos os vales, as retiradas e o que já foi pago.
 type Sql = postgres.Sql;
 
 const reData = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,7 +42,11 @@ export async function lerAcertos(db: Sql, pessoaId?: number): Promise<AcertoTecn
         coalesce(s.total, 0) as salarios, coalesce(s.meses, 0) as meses,
         coalesce(h.salario, 0) as salario, coalesce(h.comissao_geral_pct, 0) as comissao_geral_pct,
         coalesce((select sum(i.valor) from itens i where i.pessoa_id = p.id and i.tipo = 'vale'), 0) as vales,
-        coalesce((select sum(i.valor) from itens i where i.pessoa_id = p.id and i.tipo = 'pagamento'), 0) as pago
+        coalesce((select sum(i.valor) from itens i where i.pessoa_id = p.id and i.tipo = 'pagamento'), 0) as pago, p.gastos_retirada,
+        case when p.gastos_retirada then coalesce((select sum(l.valor) from fin_lancamentos l
+          where l.tipo = 'despesa' and l.centro = 'pessoal' and l.pessoa_id = p.id and l.status = 'pago'
+            and l.data <= (now() at time zone 'America/Araguaina')::date
+            and not exists (select 1 from tecnico_acertos a where a.lancamento_id = l.id)), 0) else 0 end as retiradas
       from fin_pessoas p left join comissoes c on c.pessoa_id = p.id
         left join salarios s on s.pessoa_id = p.id
         left join faixas h on h.pessoa_id = p.id and h.ate is null
@@ -51,7 +55,8 @@ export async function lerAcertos(db: Sql, pessoaId?: number): Promise<AcertoTecn
     )
     select k.id, k.nome, k.cargo, k.tecnico, k.comissao_pct::float8 as comissao_pct, k.salario::float8 as salario,
       k.comissao_geral_pct::float8 as comissao_geral_pct, k.salarios::float8 as salarios, k.meses, k.comissao::float8 as comissao, k.vales::float8 as vales,
-      k.pago::float8 as pago, (k.comissao + k.salarios - k.vales - k.pago)::float8 as falta,
+      k.pago::float8 as pago, k.gastos_retirada, k.retiradas::float8 as retiradas,
+      (k.comissao + k.salarios - k.vales - k.pago - k.retiradas)::float8 as falta,
       coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'tipo', i.tipo, 'valor', i.valor, 'data', to_char(i.data, 'YYYY-MM-DD'),
           'descricao', i.descricao, 'no_financeiro', i.no_financeiro) order by i.data desc, i.id desc)
         from itens i where i.pessoa_id = k.id), '[]'::jsonb) as itens,
