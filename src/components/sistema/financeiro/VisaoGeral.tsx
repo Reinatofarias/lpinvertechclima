@@ -245,7 +245,7 @@ export default function VisaoGeral({
                     </ResponsiveContainer>
                   </div>
                   <ul className="mt-2 space-y-1.5 text-sm">
-                    {despesasCat.slice(0, 6).map((c, i) => (
+                    {despesasCat.map((c, i) => (
                       <li key={c.nome} className="flex items-center gap-2">
                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: PALETA[i % PALETA.length] }} />
                         <span className="flex-1 truncate text-slate-600">{c.nome}</span>

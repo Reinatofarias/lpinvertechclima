@@ -10,7 +10,7 @@ export const COR_SAIDA = "#c8402f";
 export const COR_SALDO = "#3a4756";
 /** Caixa de dica dos gráficos. */
 export const TOOLTIP = { borderRadius: 8, border: "1px solid #e2e6eb", boxShadow: "0 8px 24px -12px rgba(15,23,42,.25)", fontSize: 13 };
-export const PALETA = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647", "#94a3b8"];
+export const PALETA = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647", "#94a3b8", "#0e7490", "#9a3412", "#a3b81f", "#7e22ce", "#475569", "#d4a373", "#be185d"];
 
 export interface Cadastros {
   pessoas: Pessoa[];
